@@ -37,7 +37,7 @@ function changedFields(stored: Item, data: ItemData): Partial<Item> {
   // a gap; otherwise every visit and poll would overwrite each other.
   if (stored.imageUrl === null && data.imageUrl !== null) patch.imageUrl = data.imageUrl;
 
-  // Whole seconds, for the same reason (see captureDiff in the extension).
+  // Whole seconds: the same moment can come back with different fractions.
   const seconds = (ms: number | null | undefined) => (ms == null ? null : Math.floor(ms / 1000));
   if (seconds(stored.endTime?.toMillis()) !== seconds(data.endTimeMs)) {
     patch.endTime = data.endTimeMs === null ? null : Timestamp.fromMillis(data.endTimeMs);

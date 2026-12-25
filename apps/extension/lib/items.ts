@@ -14,6 +14,7 @@ import {
 import type { WithId, Item } from '@dvl/firebase';
 import { getDb, MAX_ITEMS_PER_USER } from '@dvl/firebase';
 import { itemDocId, listingFromUrl } from '@dvl/adapters';
+import { newItem } from './new-item';
 
 /**
  * Subscribe to users/{uid}/items in real time; call the returned Unsubscribe to
@@ -69,39 +70,7 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
     if (count >= MAX_ITEMS_PER_USER) {
       throw new Error('Item Limit Reached');
     }
-    tx.set(itemRef, {
-      url: listing.url,
-      site: listing.site,
-      listingType: listing.site === 'yahoo_flea' ? 'bin' : 'auction',
-      addedVia: 'manual',
-      createdAt: serverTimestamp(),
-      title: null,
-      imageUrl: null,
-      currency: listing.site === 'ebay' ? 'USD' : 'JPY',
-      currentPrice: null,
-      buyItNowPrice: null,
-      bidCount: null,
-      endTime: null,
-      status: 'pending',
-      bidStatus: 'unknown',
-      lastPolled: null,
-      nextPollAt: serverTimestamp(), // due now; the poller's query skips nulls
-      consecutiveErrorCount: 0,
-      lastError: null,
-      maxBid: null,
-      notify: userSnap.data()?.defaultNotify ?? {
-        onOutbid: false,
-        minutesBefore: null,
-        priceThreshold: null,
-        priceThresholdDirection: null,
-      },
-      notificationState: {
-        endingSoonSentAt: null,
-        outbidNotifiedPrice: null,
-        priceThresholdSentAt: null,
-      },
-      group: null,
-    });
+    tx.set(itemRef, newItem(listing, 'manual', userSnap.data()?.defaultNotify, serverTimestamp()));
     tx.update(userRef, { itemCount: count + 1 });
   });
 }

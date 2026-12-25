@@ -93,8 +93,7 @@ export function normalizeEbayApi(item: EbayApiItem, nowMs: number): ItemData {
     currentPrice: parseMoneyToMinorUnits(current.value),
     buyItNowPrice: hasBin && item.price ? parseMoneyToMinorUnits(item.price.value) : null,
     bidCount: hasAuction ? (item.bidCount ?? 0) : null,
-    // The DOM flavor reports no end time for pure BIN; match it so a page visit
-    // and a poll don't keep overwriting each other.
+    // A fixed-price listing's end date just keeps renewing, so it isn't a deadline.
     endTimeMs: hasAuction ? endMs : null,
     ended: isSoldOut(item) || (endMs !== null && endMs <= nowMs),
     bidStatus: null,

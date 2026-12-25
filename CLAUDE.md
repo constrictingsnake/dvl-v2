@@ -40,7 +40,7 @@ Background polling
 ```
 
 **Core data flows:**
-- Save: content script detects save → service worker writes item to Firestore
+- Save: a watch-button click sends the page's address → service worker writes a `pending` item → the poller fills it in from the API
 - Poll: Cloud Scheduler fires → Function fetches listing URLs → diffs → writes only changes to Firestore
 - Sync: Firestore `onSnapshot` listener in dashboard/popup repaints UI on any write
 - Notify: Firestore-triggered Function detects outbid/ending-soon → FCM push to all user tokens
@@ -72,7 +72,7 @@ users/{uid}
     bidCount: number | null      // null for pure BIN
     endTime: timestamp | null    // null for BIN / Good-'Til-Cancelled
     status: 'pending' | 'active' | 'ended' | 'stale' | 'error'
-    bidStatus: 'winning' | 'outbid' | 'unknown'   // ONLY settable from a logged-in page (content script); the public-page poller/API CANNOT read it — stays at last content-script value or 'unknown'
+    bidStatus: 'winning' | 'outbid' | 'unknown'   // always 'unknown' in practice: only a logged-in page shows it, and we don't read pages
     lastPolled: timestamp | null // last check, successful or not
     lastReadAt?: timestamp       // last check that got data
     nextPollAt: timestamp | null // the only thing that decides polling: set = poll once due, null = never (ended / given up). MUST be set on create
@@ -103,8 +103,8 @@ users/{uid}
 - **The poller must be idempotent.** Cloud Scheduler may fire overlapping invocations. Use `nextPollAt` to skip items not yet due and a write lock or timestamp check to prevent double-writes.
 - **Write only diffs.** The poller should compare fetched data against the stored snapshot and write to Firestore only when something changed. This controls costs and avoids spamming the real-time listener.
 - **Adaptive polling.** Short intervals (1–2 min) for auctions ending soon; every 6 hours for ones more than 24 h out and for BIN. Never poll at a flat rate.
-- **DOM selectors live in a shared config** (`packages/adapters/selectors.ts` or equivalent). The content scripts and the server-side poller both import from it. When a site changes its HTML, update the config once — not in two separate places.
-- **Use `MutationObserver` or a short polling loop in content scripts** for JS-rendered pages. Target elements may not exist at injection time.
+- **Never read listing data off eBay pages** (2026-12-25). Its User Agreement bans data extraction tools (`docs/sites.md`), so the content script only notices a click on the watch button and sends the address; all data comes from the Browse API. This replaces the page-reading capture described in Phase 2. Before supporting any site, read its terms.
+- **Content scripts match clicks with `closest()` on `document`**, since sites re-render their buttons.
 - **Store FCM tokens as a map keyed by the token string** (`fcmTokens: { [token]: { platform, updatedAt } }`), not an array. Users may have multiple devices; a token-keyed map lets each device write its own entry (`fcmTokens.<token> = …`) without the read-modify-write races that clobber a shared array, and dedups naturally. Fan out notifications to every token and prune any that return `messaging/registration-token-not-registered`.
 - **Use the official eBay Browse API for eBay — do not scrape it.** It returns price, bid count, and end time as JSON on a free tier: immune to DOM drift, dodges datacenter-IP blocking (GCP egress IPs are on every scraper blocklist), and sidesteps the ToS / Chrome-Web-Store-review risk of scraping a site that offers an API. It needs an app-token (client-credentials OAuth, separate from user auth) and has a daily call quota (~5k/day default) the adaptive poller must budget against. **Verified API reference (auth, endpoints, sandbox-vs-production gates, quotas, error semantics): `docs/ebay-browse-api.md`.** **Read pages only on sites with no API (Yahoo! Japan).** This does NOT help outbid detection — the API is app-authed, so it can't see whether *you* are the high bidder either.
 - **Outbid detection is best-effort, not authoritative.** Whether *you* are the high bidder is account state that no public listing page or API exposes — only a logged-in page (a content script) can set `bidStatus`. The background poller sees price/bid-count rise but cannot distinguish "someone outbid you" from "your own proxy bid incremented" or "two other bidders are fighting." Treat outbid as **"possibly outbid since your last visit"**: fire it only on a confident signal (a content script re-reads a logged-in page, or price rose above the user's known max bid) and word the notification as best-effort. Never present a poller-derived outbid as certain.
@@ -135,16 +135,11 @@ users/{uid}
 
 ## Site adapters
 
-Each adapter is a self-contained module that exports:
-- `TRIGGER` — how to detect a save (button click, URL pattern, localStorage write)
-- `SELECTORS` — DOM selectors for price, end time, bid count, title (imported from shared config)
-- `normalize(doc) → ItemData` — extracts structured data from the page
-
-**Two input flavors per site, not one.** The content script reads the **live DOM** (after JS runs); the server-side poller reads either the **eBay Browse API JSON** (eBay) or **raw fetched HTML via cheerio** (scrape-only sites) — frequently *not* the same document. So `SELECTORS` are a true shared source of truth only for scrape-only sites; for eBay the poller-side `normalize` maps an API response while `SELECTORS` stay content-script-only (capture + logged-in `bidStatus`). Don't assume "update selectors once" holds for eBay.
+`packages/adapters` holds, per site: which listing a link points at (`sites.ts`, used by every path that saves, polls or opens a listing), and a `normalize` that turns the site's response into `ItemData` (eBay: Browse API JSON; Yahoo! Japan: the JSON embedded in its public page, fetched by the poller).
 
 | Site | Status |
 |---|---|
-| eBay | content-script capture flavor complete + E2E-verified (Phase 2); Browse-API poller flavor lands in Phase 3 |
+| eBay | polled via the Browse API; saved by watch button or link, pages are never read |
 | Yahoo! Japan (auctions + flea market) | polled; live since 2026-12-24 (Phase 5 step 4) |
 | ShopGoodwill | dropped: its terms ban scripts and extensions |
 | GovDeals | dropped: its agreement bans storing listing data |
