@@ -2,13 +2,15 @@
 //
 // NEVER deploy `poller` before Blaze and the billing kill-switch are live and
 // tested (CLAUDE.md, Phase 3 steps 10-11).
-import { initializeApp } from 'firebase-admin/app';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentDeleted } from 'firebase-functions/v2/firestore';
+import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { disableBilling, isOverBudget } from './billing';
 import { createEbayClient, type EbayClient } from './ebay/client';
 import { deleteHistory, enforceItemCap } from './items';
 import { RUN_TIMEOUT_SECONDS } from './limits';
@@ -49,3 +51,29 @@ export const onItemCreated = onDocumentCreated('users/{uid}/items/{itemId}', asy
 export const onItemDeleted = onDocumentDeleted('users/{uid}/items/{itemId}', async (event) => {
   await deleteHistory(getFirestore(), event.params.uid, event.params.itemId);
 });
+
+/** Billing kill-switch: the budget publishes to this topic (step 10). */
+export const killSwitch = onMessagePublished(
+  { topic: 'billing-budget', maxInstances: 1, retry: true },
+  async (event) => {
+    let message: unknown = null;
+    try {
+      message = event.data.message.json;
+    } catch {
+      // not JSON: handled as "not over budget" below
+    }
+    if (!isOverBudget(message)) {
+      logger.info('budget message, no action', { message });
+      return;
+    }
+    // A local run has the developer's real credentials; never let it act.
+    if (process.env.FUNCTIONS_EMULATOR === 'true') {
+      logger.warn('over budget: would disable billing');
+      return;
+    }
+    const projectId = process.env.GCLOUD_PROJECT;
+    if (!projectId) throw new Error('GCLOUD_PROJECT is not set');
+    const { access_token } = await applicationDefault().getAccessToken();
+    logger.error('over budget', { message, result: await disableBilling(projectId, access_token) });
+  },
+);
