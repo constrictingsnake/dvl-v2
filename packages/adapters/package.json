@@ -19,6 +19,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./itemDocId": "./src/itemDocId.ts",
-    "./ebay/identity": "./src/ebay/identity.ts"
+    "./ebay/identity": "./src/ebay/identity.ts",
+    "./ebay/normalizeApi": "./src/ebay/normalizeApi.ts"
   }
 }
