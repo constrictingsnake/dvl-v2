@@ -370,9 +370,9 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 └── firestore.rules
 ```
 
-## Future: local-only version (tabled 2026-12-25)
+## Local-only version (branch `local-only`)
 
-The extension would do everything itself: items in Chrome storage, checks from the service worker while Chrome is open, no sign-in, Firebase or Mac poller. Adapters, poll schedule, alert rules and most of the UI carry over; storage and the poll loop don't. Open problem: each person needs their own eBay keys, since ours can't ship in an extension.
+The extension does everything itself, without Firebase or the Mac poller. **The plan and its checkboxes are in `docs/local-plan.md`**, which overrides this file on that branch.
 
 ## Future: companion website
 

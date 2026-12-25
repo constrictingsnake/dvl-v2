@@ -1,0 +1,58 @@
+# Local-only version: plan
+
+Branch `local-only`, off `main` at the Phase 5 merge. Proposed 2026-12-25; confirm the decisions before step 1.
+
+**Goal:** the extension does everything itself. Install it and it works: no account, no Firebase, no Mac poller, nothing for us to host or pay for.
+
+**Workflow:** same as the earlier phases (review-a-draft, one commit per step, resume from the first unchecked box). **Load-bearing, slow down here:** steps 2, 3 and 4. Where this file and CLAUDE.md disagree, this file wins on this branch.
+
+## How it works
+
+```
+listing page ──watch click / visit──┐
+popup, dashboard ──add / edit───────┤
+                                    ▼
+                        IndexedDB, inside the extension ──► dashboard, popup
+                                    ▲
+service worker, once a minute ──────┘──► Chrome notifications
+   due items ► eBay API (your own keys) / Yahoo! Japan page
+```
+
+## Decisions
+
+- **Storage is IndexedDB**, not `chrome.storage`. The worker and the dashboard both write, and only IndexedDB has transactions, which is what stops a check from overwriting an edit made at the same moment. Other open pages hear about changes over a `BroadcastChannel`.
+- **Times become plain numbers** (epoch ms). Firestore's `Timestamp` goes away.
+- **Everyone uses their own eBay keys.** eBay's API License Agreement forbids sharing keys with third parties, and anything shipped in an extension can be read. Keys are typed into a settings screen, stay in that browser, and are left out of backups.
+- **eBay without keys still works, as visit-only:** prices update when you open the listing, reminders still fire, and the item ends on time (`planClock`, already written). Yahoo! Japan needs no setup.
+- **Checks run only while Chrome is open.** Chrome fires one missed alarm after sleep, and everything overdue is checked then. Price history has gaps, and an eBay auction that ended long ago may have no final price.
+- **Runs are short.** Chrome stops an idle worker after about 30 s, so a run starts no new request after ~20 s and leaves the rest due for the next minute. Yahoo keeps its 5 s gap, so about 4 Yahoo listings a minute.
+- **No run lease.** An extension has one worker, so an in-memory "already running" check is enough. The daily call budget and the pause after repeated failures stay, saved per site.
+- **Alerts are saved with the item update, shown, then cleared.** If the worker dies in between, the next run shows them; none are lost or doubled.
+- **Yahoo requests send no cookies** (`credentials: 'omit'`): same public page as today, never the user's session. The no-workarounds rule for blocks still applies.
+- **It installs next to the current version:** its own extension id, name and build folder.
+- **Backup is a file** you export and import, because removing the extension deletes its data.
+
+**Lost:** sync between computers, updates while Chrome is closed.
+**Out of scope:** Chrome Web Store, sync, importing from Firebase (re-add the few items), new sites.
+
+## What happens to the code
+
+| Part | |
+|---|---|
+| Site readers (`packages/adapters`), dashboard and popup UI, design | keep |
+| Check schedule, alert rules, what each check writes (`functions/src/poll/{schedule,alerts,outcome}.ts`), eBay and Yahoo clients | move to `packages/core`, swap `Timestamp` for numbers |
+| Saving items, live updates, the check loop, alert delivery | rewrite against IndexedDB |
+| Sign-in, security rules, Cloud Functions, launchd poller, kill-switch, emulators | delete, in step 8 |
+
+## Steps
+
+- [ ] **0. Check the rules for sharing it.** Read Yahoo! Japan's detailed auction rules (left over from Phase 5) and eBay's User Agreement on reading listing pages from an extension. Both matter more once other people run this. *Done-when: findings in `docs/sites.md`; anything against us has been put to the user.*
+- [ ] **1. Prove the risky part.** Separate id, name and build folder, so building this branch can't touch the installed version. Then a bare worker that mints an eBay token, looks up one listing, and reads one Yahoo page, from a real Chrome extension. *Done-when: all three work in the user's Chrome, and the current extension is unaffected. If Yahoo or eBay refuses requests from an extension, stop and rethink.*
+- [ ] **2. Shared logic.** Create `packages/core` with the types, limits, schedule, alert rules, outcomes and site clients, free of Firebase and Node. *Done-when: the existing tests for them pass there with only their time values changed.*
+- [ ] **3. Storage.** Items, history, alerts and per-site state in IndexedDB; add, capture, edit, retry, remove, and change events. *Done-when: today's item-write tests pass against it; a check and an edit at the same moment lose neither; a removed item isn't recreated.*
+- [ ] **4. Check loop.** The one-minute alarm, due items per site, budget, failure pause, short runs, alerts, and a daily cleanup of old history. *Done-when: today's poller tests that still apply pass; killing the worker mid-run loses nothing and repeats no alert; a day of missed alarms catches up without a burst at Yahoo.*
+- [ ] **5. Screens.** Dashboard and popup on local storage; sign-in removed. *Done-when: everything the dashboard does today works, checked by hand.*
+- [ ] **6. Settings.** eBay keys with a "test my keys" button and a short how-to, default reminder, export and import. Without keys, eBay cards say they update on visits. *Done-when: wrong keys get a clear message; export, reinstall, import brings everything back; keys are never in the export or the logs.*
+- [ ] **7. Site-changed notice.** Each person runs their own copy, so it's a dashboard banner: "Yahoo! Japan may have changed its pages. Check for an update." *Done-when: a broken fixture shows it, an outage doesn't.*
+- [ ] **8. Remove Firebase.** Delete `functions/`, `packages/firebase`, the rules and the emulator setup; simplify CI; rewrite README and CLAUDE.md. *Done-when: no Firebase in the build or lockfile; tests and CI pass.*
+- [ ] **9. Real use, then decide.** Run it next to the current version for a few days. *Done-when: prices, reminders and final prices match. Then the user decides whether to merge. If so, tag the last Firebase version first. Stopping the Mac poller and closing the Firebase project are separate decisions.*
