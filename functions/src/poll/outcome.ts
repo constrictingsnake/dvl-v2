@@ -1,0 +1,121 @@
+import { Timestamp } from 'firebase-admin/firestore';
+import type { Item, ItemData, ItemHistory } from '@dvl/firebase/types';
+import { normalizeEbayApi } from '@dvl/adapters/ebay/normalizeApi';
+import type { ListingResult } from '../ebay/client';
+import { ERROR_AFTER_FAILURES, HISTORY_RETENTION_DAYS, STALE_AFTER_FAILURES } from '../limits';
+import { nextPollMs, retryMs } from './schedule';
+
+const TRANSIENT_RETRY_MS = 5 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/** A lookup after parsing. A response we can't parse counts as 'failed'. */
+export type PollResult =
+  | { kind: 'ok'; data: ItemData; sourceItemId: string | null }
+  | Exclude<ListingResult, { kind: 'ok' }>;
+
+export function parseResult(result: ListingResult, nowMs: number): PollResult {
+  if (result.kind !== 'ok') return result;
+  try {
+    const data = normalizeEbayApi(result.item, nowMs);
+    return { kind: 'ok', data, sourceItemId: result.item.itemId ?? null };
+  } catch (error) {
+    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export interface ItemWrite {
+  patch: Partial<Item>;
+  history: ItemHistory | null;
+}
+
+/** Listing fields that differ from what's stored. Never touches user config. */
+function changedFields(stored: Item, data: ItemData): Partial<Item> {
+  const patch: Partial<Item> = {};
+  if (stored.title !== data.title) patch.title = data.title;
+  if (stored.currency !== data.currency) patch.currency = data.currency;
+  if (stored.currentPrice !== data.currentPrice) patch.currentPrice = data.currentPrice;
+  if (stored.buyItNowPrice !== data.buyItNowPrice) patch.buyItNowPrice = data.buyItNowPrice;
+  if (stored.bidCount !== data.bidCount) patch.bidCount = data.bidCount;
+  if (stored.listingType !== data.listingType) patch.listingType = data.listingType;
+
+  // The page and the API serve different sizes of the same image, so only fill
+  // a gap; otherwise every visit and poll would overwrite each other.
+  if (stored.imageUrl === null && data.imageUrl !== null) patch.imageUrl = data.imageUrl;
+
+  // Whole seconds, for the same reason (see captureDiff in the extension).
+  const seconds = (ms: number | null | undefined) => (ms == null ? null : Math.floor(ms / 1000));
+  if (seconds(stored.endTime?.toMillis()) !== seconds(data.endTimeMs)) {
+    patch.endTime = data.endTimeMs === null ? null : Timestamp.fromMillis(data.endTimeMs);
+  }
+  return patch;
+}
+
+/** Decide everything one poll writes to one item. Pure: no I/O, no clock. */
+export function planItemWrite(stored: Item, result: PollResult, nowMs: number): ItemWrite {
+  const now = Timestamp.fromMillis(nowMs);
+  const polled: Partial<Item> = { lastPolled: now };
+
+  switch (result.kind) {
+    case 'ok': {
+      const { data, sourceItemId } = result;
+      const patch: Partial<Item> = { ...polled, ...changedFields(stored, data) };
+      const status = data.ended ? 'ended' : 'active';
+      if (stored.status !== status) patch.status = status;
+      if (sourceItemId && stored.sourceItemId !== sourceItemId) patch.sourceItemId = sourceItemId;
+      if (stored.consecutiveErrorCount !== 0) patch.consecutiveErrorCount = 0;
+      if (stored.lastError !== null) patch.lastError = null;
+      patch.nextPollAt = data.ended
+        ? null
+        : Timestamp.fromMillis(nextPollMs(nowMs, data.endTimeMs));
+
+      // The first poll always records, so every item's history has a start.
+      const record = stored.lastPolled === null || 'currentPrice' in patch || 'bidCount' in patch;
+      return {
+        patch,
+        history: record
+          ? {
+              price: data.currentPrice,
+              bidCount: data.bidCount,
+              recordedAt: now,
+              expireAt: Timestamp.fromMillis(nowMs + HISTORY_RETENTION_DAYS * DAY_MS),
+            }
+          : null,
+      };
+    }
+
+    case 'not_found': {
+      // eBay drops ended listings after a while. If we never saw this one live,
+      // it was a bad link instead.
+      const seen = stored.title !== null;
+      return {
+        patch: {
+          ...polled,
+          status: seen ? 'ended' : 'error',
+          lastError: seen ? null : 'listing not found',
+          nextPollAt: null,
+        },
+        history: null,
+      };
+    }
+
+    case 'transient':
+      return {
+        patch: { ...polled, nextPollAt: Timestamp.fromMillis(nowMs + TRANSIENT_RETRY_MS) },
+        history: null,
+      };
+
+    case 'failed': {
+      const failures = stored.consecutiveErrorCount + 1;
+      const giveUp = failures >= ERROR_AFTER_FAILURES;
+      const patch: Partial<Item> = {
+        ...polled,
+        consecutiveErrorCount: failures,
+        lastError: result.message.slice(0, 200),
+        nextPollAt: giveUp ? null : Timestamp.fromMillis(retryMs(nowMs, failures)),
+      };
+      if (giveUp) patch.status = 'error';
+      else if (failures >= STALE_AFTER_FAILURES) patch.status = 'stale';
+      return { patch, history: null };
+    }
+  }
+}

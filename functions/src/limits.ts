@@ -49,3 +49,10 @@ export const CIRCUIT_BREAKER = {
 
 /** Monthly GCP budget (USD) — drives the budget alert + kill-switch in Phase 3. */
 export const MONTHLY_BUDGET_USD = 10;
+
+/** Failed polls in a row before an item shows as stale, then as error (polling stops). */
+export const STALE_AFTER_FAILURES = 3;
+export const ERROR_AFTER_FAILURES = 10;
+
+/** How long price-history snapshots live before Firestore TTL removes them. */
+export const HISTORY_RETENTION_DAYS = 90;
