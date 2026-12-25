@@ -18,12 +18,17 @@ const fullDb = full.getFirestore(fullApp);
 full.connectFirestoreEmulator(fullDb, host, port, { mockUserToken });
 const db = lite.getFirestore(liteApp);
 lite.connectFirestoreEmulator(db, host, port, { mockUserToken });
+// The emulator treats this token as the poller's: no rules.
+const adminApp = initializeApp({ projectId: PROJECT, apiKey: 'x' }, 'admin');
+const adminDb = lite.getFirestore(adminApp);
+lite.connectFirestoreEmulator(adminDb, host, port, { mockUserToken: 'owner' });
 dbs.full = fullDb;
 dbs.lite = db;
 
 const { alertText, deliverAlerts, notificationId, urlFromNotificationId } =
   await import('../lib/alerts');
 const { parseMoneyInput, saveAlertSettings, toMoneyInput } = await import('../lib/alert-settings');
+const { formatMoney } = await import('../lib/formatMoney');
 const { fetchHistory } = await import('../lib/history');
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
@@ -36,7 +41,7 @@ beforeEach(async () => {
     method: 'DELETE',
   });
 });
-afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp)]));
+afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp), deleteApp(adminApp)]));
 
 const alert = (createdMs: number, overrides: Partial<Alert> = {}): Alert => ({
   type: 'price',
@@ -51,7 +56,7 @@ const alert = (createdMs: number, overrides: Partial<Alert> = {}): Alert => ({
   ...overrides,
 });
 const save = (id: string, data: Alert) =>
-  lite.setDoc(lite.doc(db, 'users', UID, 'alerts', id), data);
+  lite.setDoc(lite.doc(adminDb, 'users', UID, 'alerts', id), data);
 
 describe('deliverAlerts', () => {
   type Position = { since: number; seen: string[] } | null;
@@ -135,14 +140,43 @@ it.each([
   ['abc', undefined],
   ['12 34', undefined],
 ])('parseMoneyInput(%j) -> %s', (text, cents) => {
-  expect(parseMoneyInput(text)).toBe(cents);
-  if (typeof cents === 'number') expect(parseMoneyInput(toMoneyInput(cents))).toBe(cents);
+  expect(parseMoneyInput(text, 'USD')).toBe(cents);
+  if (typeof cents === 'number') {
+    expect(parseMoneyInput(toMoneyInput(cents, 'USD'), 'USD')).toBe(cents);
+  }
+});
+
+it('handles yen, which has no cents', () => {
+  expect(formatMoney(2728, 'JPY')).toMatch(/^[^\d]*2,728$/);
+  expect(formatMoney(272800, 'USD')).toBe('$2,728.00');
+  expect(parseMoneyInput('¥2,728', 'JPY')).toBe(2728);
+  expect(parseMoneyInput('2728.50', 'JPY')).toBeUndefined();
+  expect(toMoneyInput(2728, 'JPY')).toBe('2728');
+  expect(toMoneyInput(5, 'USD')).toBe('0.05');
+  expect(alertText(alert(NOW, { price: 2728, currency: 'JPY' }), NOW).title).toContain('2,728');
 });
 
 describe('saveAlertSettings', () => {
-  const ref = lite.doc(db, 'users', UID, 'items', 'ebay-1');
+  const ref = lite.doc(db, 'users', UID, 'items', 'ebay-358792978410');
   const stored = {
+    url,
+    site: 'ebay',
     listingType: 'auction',
+    addedVia: 'capture',
+    createdAt: ts(NOW),
+    title: 'Boots',
+    imageUrl: null,
+    currency: 'USD',
+    currentPrice: 1000,
+    buyItNowPrice: null,
+    bidCount: 1,
+    endTime: ts(NOW),
+    status: 'active',
+    bidStatus: 'unknown',
+    lastPolled: ts(NOW),
+    consecutiveErrorCount: 0,
+    lastError: null,
+    group: null,
     nextPollAt: ts(NOW),
     notify: {
       onOutbid: false,
@@ -156,7 +190,8 @@ describe('saveAlertSettings', () => {
       priceThresholdSentAt: ts(NOW),
     },
   };
-  const read = async () => ({ ...(await lite.getDoc(ref)).data(), id: 'ebay-1' }) as WithId<Item>;
+  const read = async () =>
+    ({ ...(await lite.getDoc(ref)).data(), id: 'ebay-358792978410' }) as WithId<Item>;
 
   it('re-arms only what changed and makes the item due', async () => {
     await lite.setDoc(ref, stored); // no maxBid field, like items from before Phase 4
@@ -199,7 +234,7 @@ describe('saveAlertSettings', () => {
 });
 
 it('fetchHistory returns oldest first', async () => {
-  const history = lite.collection(db, 'users', UID, 'items', 'ebay-1', 'history');
+  const history = lite.collection(adminDb, 'users', UID, 'items', 'ebay-358792978410', 'history');
   for (const [at, price] of [
     [NOW + 2, 300],
     [NOW, 100],
@@ -207,5 +242,7 @@ it('fetchHistory returns oldest first', async () => {
   ]) {
     await lite.addDoc(history, { recordedAt: ts(at), price, bidCount: 1 });
   }
-  expect((await fetchHistory(UID, 'ebay-1')).map((p) => p.price)).toEqual([100, 200, 300]);
+  expect((await fetchHistory(UID, 'ebay-358792978410')).map((p) => p.price)).toEqual([
+    100, 200, 300,
+  ]);
 });

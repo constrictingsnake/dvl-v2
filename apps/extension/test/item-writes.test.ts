@@ -27,10 +27,14 @@ const fullDb = full.getFirestore(fullApp);
 full.connectFirestoreEmulator(fullDb, host, port, { mockUserToken });
 const liteDb = lite.getFirestore(liteApp);
 lite.connectFirestoreEmulator(liteDb, host, port, { mockUserToken });
+// The emulator treats this token as the poller's: no rules.
+const adminApp = initializeApp({ projectId: PROJECT, apiKey: 'x' }, 'admin');
+const adminDb = lite.getFirestore(adminApp);
+lite.connectFirestoreEmulator(adminDb, host, port, { mockUserToken: 'owner' });
 dbs.full = fullDb;
 dbs.lite = liteDb;
 
-const { createPendingItem, removeItem } = await import('../lib/items');
+const { createPendingItem, removeItem, retryItem } = await import('../lib/items');
 const { upsertCapturedItem } = await import('../lib/capture-write');
 
 const ID = '358792978410';
@@ -58,10 +62,22 @@ beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, {
     method: 'DELETE',
   });
-  await lite.setDoc(userRef, { itemCount: 0 });
+  await lite.setDoc(userRef, {
+    createdAt: lite.serverTimestamp(),
+    email: null,
+    displayName: null,
+    itemCount: 0,
+    defaultNotify: {
+      onOutbid: false,
+      minutesBefore: null,
+      priceThreshold: null,
+      priceThresholdDirection: null,
+    },
+    fcmTokens: {},
+  });
 });
 
-afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp)]));
+afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp), deleteApp(adminApp)]));
 
 describe('item creation', () => {
   it('manual add is due for polling immediately', async () => {
@@ -91,11 +107,26 @@ describe('item creation', () => {
   });
 });
 
+it('retry makes a stopped item due again and keeps everything else', async () => {
+  await upsertCapturedItem(UID, data, 'save');
+  const before = await readItem();
+  await lite.updateDoc(itemRef, {
+    status: 'error',
+    nextPollAt: null,
+    consecutiveErrorCount: 10,
+    lastError: 'HTTP 500',
+  });
+  await retryItem(UID, `ebay-${ID}`);
+  const { nextPollAt, ...item } = await readItem();
+  expect(nextPollAt!.toMillis()).toBeGreaterThanOrEqual(before.nextPollAt!.toMillis());
+  expect({ ...item, nextPollAt: before.nextPollAt }).toEqual({ ...before, status: 'pending' });
+});
+
 it('removing an item clears its price history and only its own', async () => {
   await upsertCapturedItem(UID, data, 'save');
-  const other = lite.collection(liteDb, 'users', UID, 'items', 'ebay-2', 'history');
+  const other = lite.collection(adminDb, 'users', UID, 'items', 'ebay-2', 'history');
   await lite.addDoc(other, { price: 1 });
-  const history = lite.collection(itemRef, 'history');
+  const history = lite.collection(adminDb, 'users', UID, 'items', `ebay-${ID}`, 'history');
   await Promise.all([1, 2, 3].map((price) => lite.addDoc(history, { price })));
   await removeItem(UID, `ebay-${ID}`);
   expect((await lite.getDocs(history)).size).toBe(0);
@@ -147,4 +178,21 @@ describe('capture on a tracked item', () => {
       addedVia: 'manual',
     });
   });
+});
+
+it('a proxy link and a Yahoo link are one item, priced in yen', async () => {
+  const proxy =
+    'https://zenmarket.jp/product.aspx?shop=jdirectitemsflea&itemCode=1235846907&q=3ds&p=1';
+  await createPendingItem(UID, proxy);
+  const ref = lite.doc(liteDb, 'users', UID, 'items', 'yahoo-1235846907');
+  expect((await lite.getDoc(ref)).data()).toMatchObject({
+    site: 'yahoo',
+    currency: 'JPY',
+    url: 'https://auctions.yahoo.co.jp/jp/auction/1235846907',
+  });
+  await expect(
+    createPendingItem(UID, 'https://auctions.yahoo.co.jp/jp/auction/1235846907'),
+  ).rejects.toThrow(/already/);
+  await expect(createPendingItem(UID, 'https://example.com/1')).rejects.toThrow(/listing/);
+  expect(await itemCount()).toBe(1);
 });

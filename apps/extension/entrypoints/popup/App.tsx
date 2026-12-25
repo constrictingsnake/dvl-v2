@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AuthGate } from '@/components/AuthGate';
+import { TrackPageButton } from '@/components/TrackPageButton';
 import { useAppStore } from '@/store/useAppStore';
 import { requestSignOut } from '@/lib/auth-messages';
 import { useItemsSync } from '@/lib/useItemsSync';
@@ -66,6 +67,8 @@ function PopupHome() {
         <span className="text-[13px] font-medium tracking-wide text-white">Open dashboard</span>
         <span className="text-[15px] text-white">→</span>
       </button>
+
+      <TrackPageButton uid={user?.uid} />
 
       <button
         onClick={handleSignOut}

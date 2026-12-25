@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { createPendingItem } from '@/lib/items';
 
-// Manual add — eBay only (step 7): paste an eBay listing URL -> a `pending` item.
-// createPendingItem throws on a non-eBay URL / over cap; we surface the message
+// Manual add: paste a listing URL -> a `pending` item. createPendingItem throws on
+// a link we don't support / over cap; we surface the message
 // inline. No success toast — the onSnapshot listener paints the new card. The
 // submit button is the view's single hot-pink `brand` accent (design language).
 export function AddItemForm() {
@@ -33,7 +33,7 @@ export function AddItemForm() {
         type="url"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        placeholder="PASTE AN EBAY LISTING URL…"
+        placeholder="PASTE A LISTING URL…"
         className="flex-1 bg-transparent font-mono text-xs uppercase tracking-wider text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
       />
       <button

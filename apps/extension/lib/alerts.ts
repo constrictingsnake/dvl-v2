@@ -10,6 +10,7 @@ import {
   where,
 } from 'firebase/firestore/lite';
 import { getLiteDb, type Alert, type WithId } from '@dvl/firebase';
+import { listingFromUrl } from '@dvl/adapters';
 import { formatMoney } from './formatMoney';
 
 /**
@@ -86,5 +87,5 @@ export const notificationId = (alert: WithId<Alert>) => `${alert.id}|${alert.url
 
 export function urlFromNotificationId(id: string): string | null {
   const url = id.slice(id.indexOf('|') + 1);
-  return url.startsWith('https://www.ebay.com/itm/') ? url : null;
+  return listingFromUrl(url)?.url === url ? url : null;
 }

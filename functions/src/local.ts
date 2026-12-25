@@ -1,12 +1,13 @@
 // The poller as a background process on your own computer, for running without
 // Cloud Functions (which need billing). Installed by scripts/local-poller.mjs.
 //   node poller.mjs <functions dir> [--once]
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { createEbayClient } from './ebay/client';
 import { runMaintenance } from './maintenance';
 import { runPoll } from './poll/run';
+import { createSources } from './sources';
 
 const PROJECT = 'dvl-auction-tracker';
 const INTERVAL_MS = 60_000;
@@ -31,14 +32,31 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   initializeApp({ credential: cert(key), projectId: PROJECT });
 }
 const db = getFirestore();
-const ebay = createEbayClient({
+const sources = createSources({
   clientId: secret('EBAY_CLIENT_ID'),
   clientSecret: secret('EBAY_CLIENT_SECRET'),
 });
 
+const SITE_NAMES: Record<string, string> = {
+  ebay: 'eBay',
+  yahoo: 'Yahoo! Japan Auctions',
+  yahoo_flea: 'Yahoo! Japan flea market',
+};
+
+/** Shown on this Mac only: users can't fix an adapter, and their cards already say what's wrong. */
+function warnSiteChanged(site: string) {
+  const text = `${SITE_NAMES[site] ?? site} may have changed its pages. Listings can't be read.`;
+  const script = `display notification ${JSON.stringify(text)} with title "Auction Tracker"`;
+  execFile('/usr/bin/osascript', ['-e', script], (error) => {
+    if (error) log('could not show notification', { error: String(error) });
+  });
+}
+
 async function tick() {
-  const summary = await runPoll({ db, ebay });
-  if (summary.outcome !== 'idle' || flag === '--once') log('poll', summary);
+  for (const [site, summary] of Object.entries(await runPoll({ db, sources }))) {
+    if (summary.outcome !== 'idle' || flag === '--once') log('poll', { site, ...summary });
+    if (summary.siteChanged) warnSiteChanged(site);
+  }
   const cleaned = await runMaintenance(db, Date.now());
   if (cleaned) log('daily cleanup', cleaned);
 }

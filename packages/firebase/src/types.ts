@@ -23,8 +23,8 @@ export interface FsTimestamp {
 /** A stored document plus its Firestore document id. */
 export type WithId<T> = T & { id: string };
 
-/** Auction sites with an adapter. Sites 3/4 are TBD (see CLAUDE.md). */
-export type Site = 'ebay' | 'govdeals';
+/** Supported sites. 'yahoo' is Yahoo! Japan Auctions, 'yahoo_flea' its flea market. */
+export type Site = 'ebay' | 'yahoo' | 'yahoo_flea' | 'govdeals';
 
 /** Listing format. An eBay listing can be auction, fixed-price (BIN), or both. */
 export type ListingType = 'auction' | 'bin' | 'auction_bin';
@@ -92,7 +92,9 @@ export interface Item {
   bidStatus: BidStatus;
 
   // polling / health
-  lastPolled: FsTimestamp | null;
+  lastPolled: FsTimestamp | null; // last check, successful or not
+  /** Last check that got data. Missing until the first one, and on old items. */
+  lastReadAt?: FsTimestamp;
   /**
    * The only thing that decides polling: set = poll once due, null = never.
    * Items must be created with this set, since the poller's query skips nulls.

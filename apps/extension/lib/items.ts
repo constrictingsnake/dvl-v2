@@ -7,12 +7,13 @@ import {
   onSnapshot,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { WithId, Item } from '@dvl/firebase';
 import { getDb, MAX_ITEMS_PER_USER } from '@dvl/firebase';
-import { siteFromUrl, ebayListingIdFromUrl, canonicalEbayUrl, itemDocId } from '@dvl/adapters';
+import { itemDocId, listingFromUrl } from '@dvl/adapters';
 
 /**
  * Subscribe to users/{uid}/items in real time; call the returned Unsubscribe to
@@ -39,10 +40,10 @@ export function subscribeToItems(
 }
 
 /**
- * Manual add (eBay only): transactionally write a `pending` Item and bump
+ * Add from a link, pasted or from the open tab: transactionally write a `pending` Item and bump
  * users/{uid}.itemCount, enforcing the advisory MAX_ITEMS_PER_USER cap. The item
- * stays `pending` until the poller hydrates it. Throws on a non-eBay URL, a
- * non-listing eBay URL, an over-cap user, or an already-tracked listing so the
+ * stays `pending` until the poller hydrates it. Throws on a link
+ * that isn't a listing we support, an over-cap user, or an already-tracked listing so the
  * form can surface the message.
  *
  * Identity is deterministic (itemDocId(site, listingId)) so a pasted URL and a
@@ -50,18 +51,13 @@ export function subscribeToItems(
  * check below IS the dedupe (client-SDK transactions can't run queries).
  */
 export async function createPendingItem(uid: string, url: string): Promise<void> {
-  const site = siteFromUrl(url);
-  if (site !== 'ebay') {
-    throw new Error('only ebay links rn');
+  const listing = listingFromUrl(url);
+  if (!listing) {
+    throw new Error("that doesn't look like an ebay, yahoo japan or zenmarket listing");
   }
-  const listingId = ebayListingIdFromUrl(url);
-  if (!listingId) {
-    throw new Error("that doesn't look like an ebay listing");
-  }
-  const canonicalUrl = canonicalEbayUrl(listingId);
   const db = getDb();
   const userRef = doc(db, 'users', uid);
-  const itemRef = doc(db, 'users', uid, 'items', itemDocId(site, listingId));
+  const itemRef = doc(db, 'users', uid, 'items', itemDocId(listing.site, listing.id));
   await runTransaction(db, async (tx) => {
     // Both reads must precede any write in a Firestore transaction.
     const itemSnap = await tx.get(itemRef);
@@ -74,14 +70,14 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       throw new Error('Item Limit Reached');
     }
     tx.set(itemRef, {
-      url: canonicalUrl,
-      site,
-      listingType: 'auction',
+      url: listing.url,
+      site: listing.site,
+      listingType: listing.site === 'yahoo_flea' ? 'bin' : 'auction',
       addedVia: 'manual',
       createdAt: serverTimestamp(),
       title: null,
       imageUrl: null,
-      currency: 'USD',
+      currency: listing.site === 'ebay' ? 'USD' : 'JPY',
       currentPrice: null,
       buyItNowPrice: null,
       bidCount: null,
@@ -107,6 +103,19 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       group: null,
     });
     tx.update(userRef, { itemCount: count + 1 });
+  });
+}
+
+/**
+ * Check an item again now, as if it were new. It shows as pending until the
+ * poller answers, since we don't know yet whether the listing is still live.
+ */
+export async function retryItem(uid: string, itemId: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'users', uid, 'items', itemId), {
+    status: 'pending',
+    consecutiveErrorCount: 0,
+    lastError: null,
+    nextPollAt: serverTimestamp(),
   });
 }
 

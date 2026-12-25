@@ -43,3 +43,12 @@ export function isEndingSoon(endTime: FsTimestamp | null): boolean {
   const ms = endTime.toMillis() - Date.now();
   return ms > 0 && ms <= ENDING_SOON_MS;
 }
+
+/** Time since, in its largest unit: "just now", "5m ago", "3h ago", "2d ago". */
+export function formatAgo(time: FsTimestamp, nowMs = Date.now()): string {
+  const minutes = Math.floor((nowMs - time.toMillis()) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
+  return `${Math.floor(minutes / (24 * 60))}d ago`;
+}

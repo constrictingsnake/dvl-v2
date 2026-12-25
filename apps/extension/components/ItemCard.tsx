@@ -2,7 +2,9 @@ import { lazy, Suspense, useState } from 'react';
 import type { WithId, Item } from '@dvl/firebase';
 import { AlertSettings } from '@/components/AlertSettings';
 import { formatMoney } from '@/lib/formatMoney';
-import { formatEndTime, isEndingSoon } from '@/lib/formatTime';
+import { formatAgo, formatEndTime, isEndingSoon } from '@/lib/formatTime';
+import { itemProblem, lastUpdated } from '@/lib/itemHealth';
+import { retryItem } from '@/lib/items';
 
 // Recharts is heavy, so it loads the first time someone opens a chart.
 const PriceHistory = lazy(() => import('@/components/PriceHistory'));
@@ -11,6 +13,11 @@ const PriceHistory = lazy(() => import('@/components/PriceHistory'));
 // control calls back up to the list (which owns the removeItem write). Follows
 // the brutalist design language (see CLAUDE.md): hard 1px border, numbered lot
 // swatch, monospace data columns, pink-invert end badge when ending soon.
+
+const SITE_NAMES: Partial<Record<Item['site'], string>> = {
+  yahoo: 'Yahoo! Auctions',
+  yahoo_flea: 'Yahoo! Flea',
+};
 
 interface ItemCardProps {
   item: WithId<Item>;
@@ -22,6 +29,8 @@ interface ItemCardProps {
 
 export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
   const endingSoon = isEndingSoon(item.endTime);
+  const problem = itemProblem(item);
+  const updated = lastUpdated(item);
   const [open, setOpen] = useState<'alerts' | 'history' | null>(null);
   const toggle = (panel: 'alerts' | 'history') => setOpen(open === panel ? null : panel);
   const alertCount = [item.notify?.minutesBefore, item.notify?.priceThreshold, item.maxBid].filter(
@@ -46,7 +55,7 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <h3 className="truncate font-display text-lg leading-tight text-neutral-900">
-            {item.title ?? 'Pending listing'}
+            {item.title ?? (item.status === 'error' ? 'Unknown listing' : 'Pending listing')}
           </h3>
           <button
             onClick={() => onRemove(item.id)}
@@ -57,7 +66,7 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
         </div>
 
         <div className="mt-1.5 flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-neutral-500">
-          <span>{item.site}</span>
+          <span>{SITE_NAMES[item.site] ?? item.site}</span>
           {item.status !== 'active' && <span>· {item.status}</span>}
           {item.bidStatus !== 'unknown' && <span>· {item.bidStatus}</span>}
         </div>
@@ -81,6 +90,25 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
             {formatEndTime(item.endTime)}
           </span>
         </div>
+
+        {(problem || updated) && (
+          <div className="mt-2 font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+            {problem && (
+              <div className="mb-1 flex items-baseline justify-between gap-2 text-neutral-900">
+                <span>{problem.text}</span>
+                {uid && problem.canRetry && (
+                  <button
+                    onClick={() => void retryItem(uid, item.id)}
+                    className="flex-none uppercase tracking-wider underline underline-offset-4 hover:text-neutral-500"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+            {updated && `Updated ${formatAgo(updated)}`}
+          </div>
+        )}
 
         {uid && (
           <>
