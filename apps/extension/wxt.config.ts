@@ -13,7 +13,15 @@ export default defineConfig({
     // alarms + notifications + storage: checking for alerts each minute, showing
     // them, and remembering which were shown (lib/alert-delivery.ts).
     // activeTab: the popup reads the open page's address for "Track this page".
-    permissions: ['identity', 'alarms', 'notifications', 'storage', 'activeTab'],
+    // unlimitedStorage: without it Chrome may delete the saved items when the disk is full.
+    permissions: [
+      'identity',
+      'alarms',
+      'notifications',
+      'storage',
+      'activeTab',
+      'unlimitedStorage',
+    ],
     // Public key derived from extension-local.pem (private key NOT committed).
     // Pins the extension ID to: bjfimijaakjgbmffhpkidaafpciolngd, so this installs next to the
     // Firebase version instead of replacing it. Sign-in does not work under this id;
