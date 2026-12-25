@@ -1,16 +1,118 @@
 rules_version = '2';
 
-// Phase 1 baseline: path-based, per-user access.
-//
-// Items live at users/{uid}/items/{itemId} and carry NO uid field, so rules
-// match on the {uid} PATH wildcard, not a document field. The hardening pass
-// (field validation, item-cap enforcement) is Phase 5 — keep this minimal.
-// See CLAUDE.md "Ship baseline Firestore security rules with the first write".
+// Each user reaches only what's under users/{uid}, and what they write must look
+// like something the extension writes. The poller uses the Admin SDK, which skips
+// these rules. An update is checked as the whole resulting doc, so a limit here
+// must also fit whatever the poller stores, or the user can't edit that item.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function textOrNull(v, max) {
+      return v == null || (v is string && v.size() <= max);
+    }
+    // Whole, in the currency's smallest unit.
+    function amountOrNull(v) {
+      return v == null || (v is int && v >= 0);
+    }
+    function timeOrNull(v) {
+      return v == null || v is timestamp;
+    }
+
+    function validNotify(n) {
+      return n is map
+        && n.keys().hasOnly(['onOutbid', 'minutesBefore', 'priceThreshold', 'priceThresholdDirection'])
+        && n.onOutbid is bool
+        && (n.minutesBefore == null
+          || (n.minutesBefore is int && n.minutesBefore > 0 && n.minutesBefore <= 1440))
+        && amountOrNull(n.priceThreshold)
+        && n.priceThresholdDirection in [null, 'above', 'below'];
+    }
+    function validSentState(s) {
+      return s is map
+        && s.keys().hasOnly(['endingSoonSentAt', 'outbidNotifiedPrice', 'priceThresholdSentAt'])
+        && timeOrNull(s.endingSoonSentAt)
+        && amountOrNull(s.outbidNotifiedPrice)
+        && timeOrNull(s.priceThresholdSentAt);
+    }
+
+    // The doc id is site-listingId and the url is that same listing's own page
+    // (packages/adapters/src/sites.ts). Add new sites here too.
+    function validListing(itemId, d) {
+      let id = itemId.split('-')[1];
+      return (d.site == 'ebay' && itemId.matches('ebay-[0-9]{9,15}')
+          && d.url == 'https://www.ebay.com/itm/' + id)
+        || (d.site == 'yahoo' && itemId.matches('yahoo-[a-z]?[0-9]{8,11}')
+          && d.url == 'https://auctions.yahoo.co.jp/jp/auction/' + id)
+        || (d.site == 'yahoo_flea' && itemId.matches('yahoo_flea-z[0-9]{6,12}')
+          && d.url == 'https://paypayfleamarket.yahoo.co.jp/item/' + id);
+    }
+
+    // maxBid and lastReadAt are missing on older items.
+    function validItem(itemId, d) {
+      return d.keys().hasOnly([
+          'url', 'site', 'listingType', 'addedVia', 'createdAt', 'title', 'imageUrl', 'currency',
+          'currentPrice', 'buyItNowPrice', 'bidCount', 'endTime', 'status', 'bidStatus',
+          'lastPolled', 'lastReadAt', 'nextPollAt', 'consecutiveErrorCount', 'lastError',
+          'maxBid', 'notify', 'notificationState', 'group'])
+        && validListing(itemId, d)
+        && d.listingType in ['auction', 'bin', 'auction_bin']
+        && d.addedVia in ['capture', 'manual']
+        && d.createdAt is timestamp
+        && textOrNull(d.title, 1000)
+        && textOrNull(d.imageUrl, 4000)
+        && d.currency.matches('[A-Z]{3}')
+        && amountOrNull(d.currentPrice)
+        && amountOrNull(d.buyItNowPrice)
+        && amountOrNull(d.bidCount)
+        && timeOrNull(d.endTime)
+        && d.status in ['pending', 'active', 'ended', 'stale', 'error']
+        && d.bidStatus in ['winning', 'outbid', 'unknown']
+        && timeOrNull(d.lastPolled)
+        && timeOrNull(d.get('lastReadAt', null))
+        && timeOrNull(d.nextPollAt)
+        && d.consecutiveErrorCount is int
+        && textOrNull(d.lastError, 500)
+        && amountOrNull(d.get('maxBid', null))
+        && validNotify(d.notify)
+        && validSentState(d.notificationState)
+        && textOrNull(d.group, 100);
+    }
+
+    function validUser(d) {
+      return d.keys().hasOnly(
+          ['createdAt', 'email', 'displayName', 'itemCount', 'defaultNotify', 'fcmTokens'])
+        && d.createdAt is timestamp
+        && textOrNull(d.email, 320)
+        && textOrNull(d.displayName, 500)
+        && d.itemCount is int && d.itemCount >= 0
+        && validNotify(d.defaultNotify)
+        && d.fcmTokens is map && d.fcmTokens.size() <= 20;
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && validUser(request.resource.data);
+
+      match /items/{itemId} {
+        allow read, delete: if owns(uid);
+        allow create: if owns(uid) && validItem(itemId, request.resource.data);
+        allow update: if owns(uid)
+          && validItem(itemId, request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+
+        // Written by the poller; the extension clears it when an item is removed.
+        match /history/{snapshotId} {
+          allow read, delete: if owns(uid);
+        }
+      }
+
+      // Written by the poller only.
+      match /alerts/{alertId} {
+        allow read: if owns(uid);
+      }
     }
   }
 }

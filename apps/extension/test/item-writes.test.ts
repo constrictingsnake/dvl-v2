@@ -27,6 +27,10 @@ const fullDb = full.getFirestore(fullApp);
 full.connectFirestoreEmulator(fullDb, host, port, { mockUserToken });
 const liteDb = lite.getFirestore(liteApp);
 lite.connectFirestoreEmulator(liteDb, host, port, { mockUserToken });
+// The emulator treats this token as the poller's: no rules.
+const adminApp = initializeApp({ projectId: PROJECT, apiKey: 'x' }, 'admin');
+const adminDb = lite.getFirestore(adminApp);
+lite.connectFirestoreEmulator(adminDb, host, port, { mockUserToken: 'owner' });
 dbs.full = fullDb;
 dbs.lite = liteDb;
 
@@ -58,10 +62,22 @@ beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, {
     method: 'DELETE',
   });
-  await lite.setDoc(userRef, { itemCount: 0 });
+  await lite.setDoc(userRef, {
+    createdAt: lite.serverTimestamp(),
+    email: null,
+    displayName: null,
+    itemCount: 0,
+    defaultNotify: {
+      onOutbid: false,
+      minutesBefore: null,
+      priceThreshold: null,
+      priceThresholdDirection: null,
+    },
+    fcmTokens: {},
+  });
 });
 
-afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp)]));
+afterAll(() => Promise.all([deleteApp(fullApp), deleteApp(liteApp), deleteApp(adminApp)]));
 
 describe('item creation', () => {
   it('manual add is due for polling immediately', async () => {
@@ -108,9 +124,9 @@ it('retry makes a stopped item due again and keeps everything else', async () =>
 
 it('removing an item clears its price history and only its own', async () => {
   await upsertCapturedItem(UID, data, 'save');
-  const other = lite.collection(liteDb, 'users', UID, 'items', 'ebay-2', 'history');
+  const other = lite.collection(adminDb, 'users', UID, 'items', 'ebay-2', 'history');
   await lite.addDoc(other, { price: 1 });
-  const history = lite.collection(itemRef, 'history');
+  const history = lite.collection(adminDb, 'users', UID, 'items', `ebay-${ID}`, 'history');
   await Promise.all([1, 2, 3].map((price) => lite.addDoc(history, { price })));
   await removeItem(UID, `ebay-${ID}`);
   expect((await lite.getDocs(history)).size).toBe(0);
