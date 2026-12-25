@@ -123,6 +123,7 @@ it('a response that no longer parses is a failure, not a crash', () => {
   expect(parseResult({ kind: 'ok', item: { legacyItemId: '1' } }, NOW)).toEqual({
     kind: 'failed',
     message: 'missing title',
+    unreadable: true,
   });
 });
 

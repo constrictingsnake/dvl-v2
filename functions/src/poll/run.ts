@@ -9,7 +9,7 @@ import { listingFromUrl } from '@dvl/adapters/sites';
 import { CIRCUIT_BREAKER, FETCH_WINDOW_SECONDS, SITE_LIMITS, type PolledSite } from '../limits';
 import { planClock, planItemWrite, type ItemWrite, type PollResult } from './outcome';
 import { RunError, type ListingSource } from './source';
-import { acquireLease, releaseLease, reserveCalls } from './state';
+import { acquireLease, releaseLease, reserveCalls, type Readability } from './state';
 
 const HOUR_MS = 60 * 60_000;
 const WRITE_CONCURRENCY = 20;
@@ -34,6 +34,8 @@ export interface PollSummary {
   /** Items changed or removed mid-run; their write was dropped. */
   conflicts: number;
   failure: string | null;
+  /** The site's listings stopped making sense: its adapter probably needs fixing. */
+  siteChanged?: true;
 }
 
 const newSummary = (): PollSummary => ({
@@ -103,6 +105,7 @@ async function pollSite(
 
   let failure: { reason: string; trip: boolean } | null = null;
   let extraCalls = 0;
+  const readability: Readability = { readAny: false, unreadable: [] };
   try {
     const due = (await dueQuery.limit(CIRCUIT_BREAKER.maxItemsPerRun).get()).docs;
     summary.due = due.length;
@@ -144,6 +147,13 @@ async function pollSite(
       result: checkIdentity(site, listing, result),
     }));
 
+    for (const { listing, result } of results) {
+      if (result.kind === 'ok') readability.readAny = true;
+      else if (result.kind === 'failed' && result.unreadable) {
+        readability.unreadable.push(listing.id);
+      }
+    }
+
     const failures = results.filter(({ result }) => result.kind === 'failed').length;
     const outage =
       results.length >= CIRCUIT_BREAKER.minLookupsForErrorRate &&
@@ -166,7 +176,10 @@ async function pollSite(
     failure = { reason: error instanceof Error ? error.message : String(error), trip: false };
   }
 
-  await releaseLease(db, site, lease.id, now(), failure, extraCalls);
+  const endMs = now();
+  if (await releaseLease(db, site, lease.id, endMs, failure, extraCalls, readability)) {
+    summary.siteChanged = true;
+  }
   return { ...summary, outcome: failure ? 'failed' : 'ok', failure: failure?.reason ?? null };
 }
 

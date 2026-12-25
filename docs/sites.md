@@ -6,7 +6,7 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 |---|---|---|
 | eBay | Polled | Official Browse API (`docs/ebay-browse-api.md`) |
 | Yahoo! Japan | Polled, slowly | No explicit scraping ban found, but one clause is unclear; the user accepted that on 2026-12-24 |
-| ShopGoodwill | No automated access; manual entry only | Terms ban scripts **and browser extensions** without permission |
+| ShopGoodwill | Not supported (dropped 2026-12-25) | Terms ban scripts **and browser extensions** without permission |
 | GovDeals | Visit-only, pending its terms | Refuses background requests; terms not read yet |
 
 ## Yahoo! Japan Auctions

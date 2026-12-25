@@ -38,6 +38,7 @@ export const poller = onSchedule(
       clientSecret: ebayClientSecret.value(),
     });
     for (const [site, summary] of Object.entries(await runPoll({ db: getFirestore(), sources }))) {
+      if (summary.siteChanged) logger.error('site may have changed', { site });
       if (summary.outcome === 'failed') logger.error('poll failed', { site, ...summary });
       else if (summary.outcome !== 'idle') logger.info('poll', { site, ...summary });
     }

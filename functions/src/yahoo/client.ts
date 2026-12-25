@@ -41,9 +41,10 @@ function pageSource<T>(
       if (item) return { kind: 'ok', data: normalize(item) };
       return status === 404
         ? { kind: 'not_found' }
-        : { kind: 'failed', message: 'page has no listing' };
+        : { kind: 'failed', message: 'page has no listing', unreadable: true };
     } catch (error) {
-      return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      return { kind: 'failed', message, unreadable: true };
     }
   }
   return { getListing: async (id) => ({ result: await read(id), calls: 1 }) };

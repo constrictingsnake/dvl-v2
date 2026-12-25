@@ -384,3 +384,53 @@ describe('several sites', () => {
     expect(await read(r)).toMatchObject({ status: 'ended', nextPollAt: null });
   });
 });
+
+describe('site changed', () => {
+  const garbled = (id: string): ListingResult => ({
+    kind: 'ok',
+    item: { ...live(id), title: undefined } as unknown as EbayApiItem,
+  });
+  const due = (n: number) => ref(legacy(n)).update({ nextPollAt: ts(NOW) });
+
+  it('warns once a day when several listings stop making sense', async () => {
+    await seed(2);
+    const at = async (ms: number) => {
+      await Promise.all([due(1), due(2)]);
+      return (await run(fakeEbay(garbled), ms)).siteChanged;
+    };
+    expect(await at(NOW)).toBe(true);
+    expect(await at(NOW + 23 * HOUR)).toBeUndefined();
+    expect(await at(NOW + 24 * HOUR)).toBe(true);
+  });
+
+  it('adds up across runs, and a good read clears it', async () => {
+    await seed(3);
+    const only = (n: number) =>
+      Promise.all([1, 2, 3].map((i) => ref(legacy(i)).update({ nextPollAt: null }))).then(() =>
+        due(n),
+      );
+    await only(1);
+    for (let i = 0; i < 3; i++) {
+      await due(1);
+      expect((await run(fakeEbay(garbled), NOW + i * MINUTE)).siteChanged).toBeUndefined();
+    }
+    await only(3);
+    await run(fakeEbay(), NOW + 4 * MINUTE);
+    await only(2);
+    expect((await run(fakeEbay(garbled), NOW + 5 * MINUTE)).siteChanged).toBeUndefined();
+    await only(1);
+    expect((await run(fakeEbay(garbled), NOW + 6 * MINUTE)).siteChanged).toBe(true);
+  });
+
+  it('stays quiet in an outage', async () => {
+    await seed(12);
+    const summary = await run(fakeEbay(() => ({ kind: 'failed', message: 'HTTP 500' })));
+    expect(summary).toMatchObject({ outcome: 'failed' });
+    expect(summary.siteChanged).toBeUndefined();
+  });
+
+  it('still warns when so many are unreadable that the breaker trips', async () => {
+    await seed(12);
+    expect(await run(fakeEbay(garbled))).toMatchObject({ outcome: 'failed', siteChanged: true });
+  });
+});

@@ -149,7 +149,8 @@ export function parseResult(result: ListingResult, askedAt: number): PollResult 
   try {
     return { kind: 'ok', data: normalizeEbayApi(result.item, askedAt) };
   } catch (error) {
-    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: 'failed', message, unreadable: true };
   }
 }
 

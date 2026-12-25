@@ -58,6 +58,13 @@ export const MONTHLY_BUDGET_USD = 10;
 export const STALE_AFTER_FAILURES = 3;
 export const ERROR_AFTER_FAILURES = 10;
 
+/**
+ * Different listings that must be unreadable, with none read fine in between,
+ * before we say the site changed. One alone may just be an odd listing.
+ */
+export const SITE_CHANGED_AFTER_LISTINGS = 2;
+export const SITE_CHANGED_REPEAT_HOURS = 24;
+
 /** How long price-history snapshots live before the daily cleanup removes them. */
 export const HISTORY_RETENTION_DAYS = 90;
 

@@ -43,5 +43,8 @@ it.each([
   [200, page({})],
   [200, '<html>captcha</html>'],
 ])('HTTP %i with a useless page is a failure', async (status, body) => {
-  expect((await ask(status, body)).result.kind).toBe('failed');
+  const { result } = await ask(status, body);
+  // Only an answer we couldn't make sense of hints at a redesign; an outage doesn't.
+  expect(result).toMatchObject({ kind: 'failed' });
+  expect('unreadable' in result).toBe(status !== 500);
 });
