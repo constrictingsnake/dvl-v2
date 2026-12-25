@@ -12,6 +12,8 @@ export {
 export type {
   Item,
   ItemHistory,
+  Alert,
+  AlertType,
   ItemData,
   User,
   FcmToken,

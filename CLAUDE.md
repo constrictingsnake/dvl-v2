@@ -77,9 +77,16 @@ users/{uid}
     nextPollAt: timestamp | null // the only thing that decides polling: set = poll once due, null = never (ended / given up). MUST be set on create
     consecutiveErrorCount: number
     lastError: string | null
+    maxBid: number | null        // what the user says they bid at most (cents); missing on items from before Phase 4
     notify: { onOutbid, minutesBefore, priceThreshold, priceThresholdDirection }
     notificationState: { endingSoonSentAt, outbidNotifiedPrice, priceThresholdSentAt }
     group: string | null         // watchlist grouping; null = ungrouped
+
+  alerts/{alertId}               // written by the poller, shown by the extension; deleted after 7 days
+    type: 'ending_soon' | 'price' | 'outbid'
+    itemId, title, url, price (cents), currency, endTime
+    createdAt: timestamp         // server time
+    relevantUntil: timestamp     // not worth showing after this
 
     items/{itemId}/history/{snapshotId}
       price: number              // minor units (cents)
@@ -149,7 +156,7 @@ Each adapter is a self-contained module that exports:
 | 1 | OAuth flow, dashboard/popup UI shell (built in the extension), Firestore listener, item cards, **baseline security rules** | code complete · load-unpacked check pending |
 | 2 | Content scripts + **eBay adapter only (auction / BIN / ended)**, service worker write path — see [Phase 2 — plan of operations](#phase-2--plan-of-operations) | code complete · core capture loop E2E-verified · a few low-risk UI/edge spot-checks deferred (step 6 note) |
 | 3 | Cloud Functions + Scheduler, fetch/diff, adaptive polling (**eBay via Browse API**; cheerio reserved for scrape-only sites) — poller uses a `collectionGroup('items')` query on `nextPollAt` (needs a collection-group index), fetches each listing once per run, and enforces a daily call budget; **prove the full eBay vertical slice end-to-end before adding any second adapter**; Browse API specifics in `docs/ebay-browse-api.md` — see [Phase 3 — plan of operations](#phase-3--plan-of-operations) | ✅ complete, running on the Mac (step 10L) · Blaze steps 10–11 parked |
-| 4 | Alerts (ending soon, price, max bid passed) decided by the poller and shown by the extension, price-history chart; **no FCM or trigger Functions** — see [Phase 4 — plan of operations](#phase-4--plan-of-operations) | planned · not started |
+| 4 | Alerts (ending soon, price, max bid passed) decided by the poller and shown by the extension, price-history chart; **no FCM or trigger Functions** — see [Phase 4 — plan of operations](#phase-4--plan-of-operations) | built · final check on live auctions pending (step 7) |
 | 5 | Remaining adapters (GovDeals, Sites 3/4), error states, retries, **security-rules hardening pass**, **account-deletion / delete-my-data path** (Auth user delete + recursive Firestore delete + FCM token cleanup), store submission | not started |
 
 MVP (auth + 1 site + manual polling, no push) ≈ 4–5 weeks solo.
@@ -278,7 +285,7 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 
 **Scope decisions (proposed 2026-12-24, confirm before step 1):**
 - **No FCM and no trigger Functions.** Triggers need Blaze. FCM itself is free, but an extension only gets a push while Chrome is running, so for us it buys nothing over checking once a minute and adds the flakiest part of the original plan. `fcmTokens` stays in the schema, unused, until there's a website or phone app.
-- **The poller decides, the extension delivers.** Each due alert is written in the same batch as the item update that caused it, under a deterministic id, so a retry or crash can't send it twice or lose it. The extension only displays.
+- **The poller decides, the extension delivers.** Each due alert is written in the same all-or-nothing batch as the item update that marks it sent, so a retry or crash can't send it twice or lose it. The extension only displays.
 - **The extension reads only new alerts** (one Firestore Lite query a minute, ~1,440 reads/day of the free 50,000). It must not re-read the item list each minute: 200 items would be ~288,000 reads/day.
 - **Outbid = "price passed the max bid you typed in"** (new `maxBid` field). Once the price is above your max you can't be winning, and it needs no page scraping. At exactly your max it's a tie we can't call, so no alert. Reading winning/outbid off eBay's page stays deferred: it needs page captures from an auction you're bidding on.
 - **Reminders move the poll schedule.** Distant auctions are polled every 6 h, so `nextPollMs` also stops at `endTime − minutesBefore`. Changing an item's alert settings makes it due immediately.
@@ -286,9 +293,9 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 - **Known limits:** no alerts while the Mac sleeps or Chrome is fully quit, and up to ~2 minutes' delay. The shortest reminder offered is therefore 5 minutes.
 - **Out of scope:** phone alerts, email, "auction ended" alerts.
 
-- [ ] **0. Close out Phase 3 (ongoing hygiene).** Push `phase-3-poller`, check CI, merge, branch. Keep typecheck/lint/format/tests green per commit. *Done-when: `main` has Phase 3 with green CI.*
-- [ ] **1. Schema.** `Item.maxBid: number | null` (cents); `notify.onOutbid` applies only when it's set. New `Alert` at `users/{uid}/alerts/{alertId}`: `type` (`ending_soon` / `price` / `outbid`), `itemId`, `title`, `url`, `price`, `currency`, `endTime`, `createdAt` (server time), `relevantUntil`. Existing items lack `maxBid`, so treat missing as null. Update the schema block above; the current per-user rules already cover `alerts`. *Done-when: types compile; both write paths set `maxBid: null`; a rules test covers `alerts`.*
-- [ ] **2. Alert rules (pure function).** `planAlerts(item, now)` runs on the item as it will be after the poll:
+- [x] **0. Close out Phase 3 (ongoing hygiene).** Push `phase-3-poller`, check CI, merge, branch. Keep typecheck/lint/format/tests green per commit. *Done-when: `main` has Phase 3 with green CI.*
+- [x] **1. Schema.** `Item.maxBid: number | null` (cents); `notify.onOutbid` applies only when it's set. New `Alert` at `users/{uid}/alerts/{alertId}`: `type` (`ending_soon` / `price` / `outbid`), `itemId`, `title`, `url`, `price`, `currency`, `endTime`, `createdAt` (server time), `relevantUntil`. Existing items lack `maxBid`, so treat missing as null. Update the schema block above; the current per-user rules already cover `alerts`. *Done-when: types compile; both write paths set `maxBid: null`; a rules test covers `alerts`.* ✅
+- [x] **2. Alert rules (pure function).** `planAlerts(item, now)` runs on the item as it will be after the poll:
 
   | Alert | Fires when | Again when |
   |---|---|---|
@@ -296,11 +303,11 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
   | price | price is at or past the threshold, in its direction | the threshold changes |
   | outbid | `onOutbid`, and price > `maxBid` | `maxBid` changes |
 
-  "Already sent" lives in `notificationState`. Never fires for ended items or on failed polls. *Done-when: table-driven tests cover each row, boundaries, repeats, re-arming, missing/malformed fields, and several alerts at once.*
-- [ ] **3. Poller integration.** `planItemWrite` returns alerts alongside the patch and history; `applyWrite` commits all three in one batch. `nextPollMs` takes the reminder time, still respecting the 1-minute floor. The daily cleanup deletes alerts older than 7 days. *Done-when (emulator): an overlapping or retried run creates one alert; an edit mid-run drops both the update and its alert, then the retry sends it; a 60-minute reminder on a 3-day auction is polled on time.*
-- [ ] **4. Delivery in the extension.** Add the `alarms`, `notifications` and `storage` permissions. A 1-minute alarm wakes the worker → `authStateReady()` → Lite query for alerts since the last one seen (small overlap, plus remembered ids, so near-simultaneous writes aren't skipped) → `notifications.create` → click opens the listing. First run starts from now, so old alerts don't flood in; signing out clears the stored position. *Done-when: tests cover once-only delivery, stale alerts skipped, and signed-out doing nothing; a real notification appears and its click opens the listing.*
-- [ ] **5. Alert settings UI.** An "Alerts" toggle on each card opens an inline strip: reminder (off / 5 / 10 / 15 / 30 / 60 min), price alert ("goes above" for auctions, "drops to" for Buy It Now), and "my max bid". Saving updates `notify`/`maxBid`, resets the matching sent state, and sets `nextPollAt` to now. A default reminder for new items lives in the toolbar and writes `defaultNotify`. Follow the design language: no second pink element. *Done-when: settings survive reload; money input is parsed to cents without floats and rejects junk; emulator tests cover the save.*
-- [ ] **6. Price-history chart.** A "History" toggle on each card draws price over time with Recharts as a step line (prices hold until they change), in the design language. Reads up to 500 points, only when opened; loads the chart code on demand. *Done-when: right for one point, many points and none; the dashboard doesn't get noticeably slower to open.*
+  "Already sent" lives in `notificationState`. Never fires for ended items or on failed polls. *Done-when: table-driven tests cover each row, boundaries, repeats, re-arming, missing/malformed fields, and several alerts at once.* ✅ `functions/src/poll/alerts.ts`.
+- [x] **3. Poller integration.** `planItemWrite` returns alerts alongside the patch and history; `applyWrite` commits all three in one batch. `nextPollMs` takes the reminder time, still respecting the 1-minute floor. The daily cleanup deletes alerts older than 7 days. *Done-when (emulator): an overlapping or retried run creates one alert; an edit mid-run drops both the update and its alert, then the retry sends it; a 60-minute reminder on a 3-day auction is polled on time.* ✅ Reminders are due 1 min early to absorb the wait for the next run.
+- [ ] **4. Delivery in the extension.** 🔸 Built and tested up to the browser APIs (`lib/alerts.ts`, `lib/alert-delivery.ts`); a real notification is still to be confirmed in step 7. Add the `alarms`, `notifications` and `storage` permissions. A 1-minute alarm wakes the worker → `authStateReady()` → Lite query for alerts since the last one seen (small overlap, plus remembered ids, so near-simultaneous writes aren't skipped) → `notifications.create` → click opens the listing. First run starts from now, so old alerts don't flood in; signing out clears the stored position. *Done-when: tests cover once-only delivery, stale alerts skipped, and signed-out doing nothing; a real notification appears and its click opens the listing.*
+- [x] **5. Alert settings UI.** An "Alerts" toggle on each card opens an inline strip: reminder (off / 5 / 10 / 15 / 30 / 60 min), price alert ("goes above" for auctions, "drops to" for Buy It Now), and "my max bid". Saving updates `notify`/`maxBid`, resets the matching sent state, and sets `nextPollAt` to now. A default reminder for new items lives in the toolbar and writes `defaultNotify`. Follow the design language: no second pink element. *Done-when: settings survive reload; money input is parsed to cents without floats and rejects junk; emulator tests cover the save.* ✅ `components/AlertSettings.tsx`, `lib/alert-settings.ts`. New accounts default to a 10-minute reminder.
+- [x] **6. Price-history chart.** A "History" toggle on each card draws price over time with Recharts as a step line (prices hold until they change), in the design language. Reads up to 500 points, only when opened; loads the chart code on demand. *Done-when: right for one point, many points and none; the dashboard doesn't get noticeably slower to open.* ✅ `components/PriceHistory.tsx`; Recharts (~400 kB) loads only when a chart is opened.
 - [ ] **7. End-to-end on the real project.** Restart the poller (`pnpm poller:start`), reload the extension. *Done-when: on live auctions, each of the three alerts arrives once and on time, including a reminder with the dashboard closed; eBay calls and Firestore reads stay well inside the free limits; phase table updated.*
 
 ## Folder structure (planned)

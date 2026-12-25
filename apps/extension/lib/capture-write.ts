@@ -124,6 +124,7 @@ export async function upsertCapturedItem(
       nextPollAt: data.ended ? null : serverTimestamp(),
       consecutiveErrorCount: 0,
       lastError: null,
+      maxBid: null,
       notify: userSnap.data()?.defaultNotify ?? {
         onOutbid: false,
         minutesBefore: null,

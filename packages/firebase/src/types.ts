@@ -48,7 +48,7 @@ export type BidStatus = 'winning' | 'outbid' | 'unknown';
 
 /** Per-item notification preferences. */
 export interface NotificationPrefs {
-  /** Notify on a winning -> outbid transition (requires BidStatus from a page). */
+  /** Notify when the price passes Item.maxBid. */
   onOutbid: boolean;
   /** Snipe / ending-soon reminder, minutes before close. null = off. */
   minutesBefore: number | null;
@@ -61,7 +61,7 @@ export interface NotificationPrefs {
 /** Dedup bookkeeping so the notify Function doesn't re-fire on every poll. */
 export interface NotificationState {
   endingSoonSentAt: FsTimestamp | null;
-  /** Price at the last outbid notification; avoids repeats until it changes. */
+  /** Price when the outbid alert went out; cleared when maxBid changes. */
   outbidNotifiedPrice: number | null;
   priceThresholdSentAt: FsTimestamp | null;
 }
@@ -102,6 +102,8 @@ export interface Item {
   lastError: string | null;
 
   // user config + notification bookkeeping
+  /** What the user says they bid at most (minor units). Missing on old items. */
+  maxBid?: number | null;
   notify: NotificationPrefs;
   notificationState: NotificationState;
 
@@ -119,6 +121,25 @@ export interface ItemHistory {
   recordedAt: FsTimestamp;
   /** When the poller's daily cleanup may delete this. */
   expireAt: FsTimestamp;
+}
+
+export type AlertType = 'ending_soon' | 'price' | 'outbid';
+
+/**
+ * Something to tell the user: users/{uid}/alerts/{alertId}. Written by the
+ * poller together with the item update that caused it; the extension shows it.
+ */
+export interface Alert {
+  type: AlertType;
+  itemId: string;
+  title: string;
+  url: string;
+  price: number; // minor units (cents)
+  currency: string;
+  endTime: FsTimestamp | null;
+  createdAt: FsTimestamp; // server time
+  /** Not worth showing after this (the auction is over). */
+  relevantUntil: FsTimestamp;
 }
 
 /**

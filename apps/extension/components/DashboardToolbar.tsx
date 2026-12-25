@@ -1,3 +1,9 @@
+import { useEffect, useState } from 'react';
+import {
+  REMINDER_OPTIONS,
+  saveDefaultReminder,
+  subscribeToDefaultReminder,
+} from '@/lib/alert-settings';
 import { useAppStore } from '@/store/useAppStore';
 import type { SortKey, StatusFilter } from '@/store/useAppStore';
 import type { ItemStatus } from '@dvl/firebase';
@@ -18,6 +24,10 @@ export function DashboardToolbar() {
   const group = useAppStore((s) => s.group);
   const setGroup = useAppStore((s) => s.setGroup);
   const items = useAppStore((s) => s.items);
+  const uid = useAppStore((s) => s.user?.uid);
+  const [reminder, setReminder] = useState<number | null>(null);
+
+  useEffect(() => (uid ? subscribeToDefaultReminder(uid, setReminder) : undefined), [uid]);
 
   // Distinct non-null groups from the live items; the picker stays hidden until
   // something writes a `group` (nothing does yet — forward-wiring, not dead code).
@@ -66,6 +76,24 @@ export function DashboardToolbar() {
           {groups.map((g) => (
             <option key={g} value={g}>
               {g.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {uid && (
+        <select
+          className={selectCls}
+          title="Reminder for newly added items"
+          value={reminder ?? ''}
+          onChange={(e) =>
+            void saveDefaultReminder(uid, e.target.value === '' ? null : Number(e.target.value))
+          }
+        >
+          <option value="">NEW ITEMS · NO REMINDER</option>
+          {REMINDER_OPTIONS.map((m) => (
+            <option key={m} value={m}>
+              NEW ITEMS · REMIND {m} MIN BEFORE
             </option>
           ))}
         </select>

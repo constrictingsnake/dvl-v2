@@ -1,6 +1,7 @@
 import { getFirebaseApp, getFirebaseAuth, useEmulators } from '@dvl/firebase';
 import { signInWithGoogle, signOutGoogle } from '@/lib/auth';
 import { upsertCapturedItem } from '@/lib/capture-write';
+import { clearAlertPosition, startAlertDelivery } from '@/lib/alert-delivery';
 import type { CaptureMessage } from '@/lib/capture-messages';
 
 export default defineBackground(() => {
@@ -9,6 +10,8 @@ export default defineBackground(() => {
     projectId: app.options.projectId,
     useEmulators,
   });
+
+  startAlertDelivery();
 
   // Auth runs here, not in the popup: launchWebAuthFlow opens a focused window
   // that tears the popup down mid-flow, killing the credential exchange. The
@@ -46,6 +49,7 @@ export default defineBackground(() => {
     }
     if (message?.type === 'auth:signOut') {
       signOutGoogle()
+        .then(clearAlertPosition)
         .then(() => sendResponse({ ok: true }))
         .catch((e: unknown) =>
           sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }),
