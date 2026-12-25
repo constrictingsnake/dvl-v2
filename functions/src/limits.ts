@@ -20,7 +20,7 @@
  * floor — never poll any item more often than this, no matter what.
  */
 export const MIN_POLL_INTERVAL_SECONDS = 60; // 1 min  — auctions ending very soon
-export const MAX_POLL_INTERVAL_SECONDS = 60 * 60; // 1 hour — distant auctions
+export const MAX_POLL_INTERVAL_SECONDS = 6 * 60 * 60; // 6 hours — distant auctions, BIN
 
 /**
  * Reference adaptive schedule: time-until-end → poll interval. Phase 3 implements
@@ -30,7 +30,9 @@ export const ADAPTIVE_POLL_SCHEDULE = [
   { endsWithinSeconds: 10 * 60, intervalSeconds: 60 }, // < 10 min → every 1 min
   { endsWithinSeconds: 60 * 60, intervalSeconds: 2 * 60 }, // < 1 hour → every 2 min
   { endsWithinSeconds: 24 * 60 * 60, intervalSeconds: 15 * 60 }, // < 1 day  → every 15 min
-  { endsWithinSeconds: Infinity, intervalSeconds: 60 * 60 }, // else     → every 1 hour
+  // One eBay call per listing per poll and 5,000 calls a day for the whole app
+  // (getItems batching is refused to our keys), so hourly here won't scale.
+  { endsWithinSeconds: Infinity, intervalSeconds: 6 * 60 * 60 }, // else     → every 6 hours
 ] as const;
 
 /** Poller circuit breaker — trips polling OFF when things go wrong. */
@@ -39,6 +41,8 @@ export const CIRCUIT_BREAKER = {
   maxItemsPerRun: 500,
   /** Trip if a run's error rate exceeds this fraction (0..1). */
   errorRateThreshold: 0.5,
+  /** Lookups needed before the error rate means anything (1 bad item of 1 isn't an outage). */
+  minLookupsForErrorRate: 10,
   /** Trip after this many consecutive failed runs. */
   consecutiveFailureThreshold: 5,
   /** Once tripped, skip polling for this long before retrying. */
@@ -49,3 +53,25 @@ export const CIRCUIT_BREAKER = {
 
 /** Monthly GCP budget (USD) — drives the budget alert + kill-switch in Phase 3. */
 export const MONTHLY_BUDGET_USD = 10;
+
+/** Failed polls in a row before an item shows as stale, then as error (polling stops). */
+export const STALE_AFTER_FAILURES = 3;
+export const ERROR_AFTER_FAILURES = 10;
+
+/** How long price-history snapshots live before the daily cleanup removes them. */
+export const HISTORY_RETENTION_DAYS = 90;
+
+/**
+ * eBay calls allowed per day, below the hard 5,000 quota. Once only the reserve
+ * is left, it's kept for auctions in their final hour.
+ */
+export const DAILY_CALL_BUDGET = 4_500;
+export const RESERVED_CALLS = 500;
+
+/**
+ * One run's time limits. The lease must outlast the Function timeout, so a run
+ * that gets killed can't overlap the next; fetching stops early enough to write.
+ */
+export const RUN_TIMEOUT_SECONDS = 120;
+export const RUN_LEASE_SECONDS = 150;
+export const FETCH_WINDOW_SECONDS = 75;

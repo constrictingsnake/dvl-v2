@@ -1,0 +1,416 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.878Z",
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "itemId": "v1|287811453904|589649177947",
+        "legacyItemId": "287811453904",
+        "title": "WeKnot DaSame Men's T-Shirt",
+        "image": {
+          "imageUrl": "https://i.ebayimg.com/images/g/a5UAAeSwa6JrKkAv/s-l1600.jpg",
+          "width": 1600,
+          "height": 1600
+        },
+        "price": {
+          "value": "24.99",
+          "currency": "USD"
+        },
+        "buyingOptions": ["FIXED_PRICE"],
+        "estimatedAvailabilities": [
+          {
+            "estimatedAvailabilityStatus": "IN_STOCK",
+            "estimatedAvailableQuantity": 1,
+            "estimatedSoldQuantity": 0,
+            "estimatedRemainingQuantity": 1
+          }
+        ],
+        "primaryItemGroup": {
+          "itemGroupId": "287811453904",
+          "itemGroupType": "SELLER_DEFINED_VARIATIONS",
+          "itemGroupHref": "https://api.ebay.com/buy/browse/v1/item/get_items_by_item_group?item_group_id=287811453904",
+          "itemGroupTitle": "WeKnot DaSame Men's T-Shirt",
+          "itemGroupImage": {
+            "imageUrl": "https://i.ebayimg.com/images/g/Z5cAAeSwX-ZrKj8O/s-l1600.jpg",
+            "width": 1600,
+            "height": 1600
+          },
+          "itemGroupAdditionalImages": [
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/RLcAAeSwqBVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SqUAAeSwxV1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Po8AAeSwu-FrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZgEAAeSwaU9rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YVkAAeSw3ftrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/R7MAAeSwvhFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S9wAAeSwytVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Zf8AAeSwRIFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VaAAAeSw-w1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SB0AAeSwPRVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S~EAAeSw36VrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S2gAAeSwfQVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/TuMAAeSwhPVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/T-gAAeSwFVBrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SKYAAeSwivVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/WfYAAeSwLnNrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VXYAAeSw-Y5rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZuwAAeSwsPxrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YvIAAeSwDrprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/OdIAAeSwlqprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            }
+          ]
+        }
+      },
+      {
+        "itemId": "v1|287811453904|589649177948",
+        "legacyItemId": "287811453904",
+        "title": "WeKnot DaSame Men's T-Shirt",
+        "image": {
+          "imageUrl": "https://i.ebayimg.com/images/g/Y34AAeSw1eFrKkBk/s-l1600.jpg",
+          "width": 1600,
+          "height": 1600
+        },
+        "price": {
+          "value": "24.99",
+          "currency": "USD"
+        },
+        "buyingOptions": ["FIXED_PRICE"],
+        "estimatedAvailabilities": [
+          {
+            "estimatedAvailabilityStatus": "IN_STOCK",
+            "estimatedAvailableQuantity": 1,
+            "estimatedSoldQuantity": 0,
+            "estimatedRemainingQuantity": 1
+          }
+        ],
+        "primaryItemGroup": {
+          "itemGroupId": "287811453904",
+          "itemGroupType": "SELLER_DEFINED_VARIATIONS",
+          "itemGroupHref": "https://api.ebay.com/buy/browse/v1/item/get_items_by_item_group?item_group_id=287811453904",
+          "itemGroupTitle": "WeKnot DaSame Men's T-Shirt",
+          "itemGroupImage": {
+            "imageUrl": "https://i.ebayimg.com/images/g/Z5cAAeSwX-ZrKj8O/s-l1600.jpg",
+            "width": 1600,
+            "height": 1600
+          },
+          "itemGroupAdditionalImages": [
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/RLcAAeSwqBVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SqUAAeSwxV1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Po8AAeSwu-FrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZgEAAeSwaU9rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YVkAAeSw3ftrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/R7MAAeSwvhFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S9wAAeSwytVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Zf8AAeSwRIFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VaAAAeSw-w1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SB0AAeSwPRVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S~EAAeSw36VrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S2gAAeSwfQVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/TuMAAeSwhPVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/T-gAAeSwFVBrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SKYAAeSwivVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/WfYAAeSwLnNrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VXYAAeSw-Y5rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZuwAAeSwsPxrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YvIAAeSwDrprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/OdIAAeSwlqprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            }
+          ]
+        }
+      },
+      {
+        "itemId": "v1|287811453904|589649177983",
+        "legacyItemId": "287811453904",
+        "title": "WeKnot DaSame Men's T-Shirt",
+        "image": {
+          "imageUrl": "https://i.ebayimg.com/images/g/Y34AAeSw1eFrKkBk/s-l1600.jpg",
+          "width": 1600,
+          "height": 1600
+        },
+        "price": {
+          "value": "24.99",
+          "currency": "USD"
+        },
+        "buyingOptions": ["FIXED_PRICE"],
+        "estimatedAvailabilities": [
+          {
+            "estimatedAvailabilityStatus": "OUT_OF_STOCK",
+            "estimatedAvailableQuantity": 0,
+            "estimatedSoldQuantity": 1,
+            "estimatedRemainingQuantity": 0
+          }
+        ],
+        "primaryItemGroup": {
+          "itemGroupId": "287811453904",
+          "itemGroupType": "SELLER_DEFINED_VARIATIONS",
+          "itemGroupHref": "https://api.ebay.com/buy/browse/v1/item/get_items_by_item_group?item_group_id=287811453904",
+          "itemGroupTitle": "WeKnot DaSame Men's T-Shirt",
+          "itemGroupImage": {
+            "imageUrl": "https://i.ebayimg.com/images/g/Z5cAAeSwX-ZrKj8O/s-l1600.jpg",
+            "width": 1600,
+            "height": 1600
+          },
+          "itemGroupAdditionalImages": [
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/RLcAAeSwqBVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SqUAAeSwxV1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Po8AAeSwu-FrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZgEAAeSwaU9rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YVkAAeSw3ftrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/R7MAAeSwvhFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S9wAAeSwytVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/Zf8AAeSwRIFrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VaAAAeSw-w1rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SB0AAeSwPRVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S~EAAeSw36VrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/S2gAAeSwfQVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/TuMAAeSwhPVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/T-gAAeSwFVBrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/SKYAAeSwivVrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/WfYAAeSwLnNrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/VXYAAeSw-Y5rKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/ZuwAAeSwsPxrKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/YvIAAeSwDrprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            },
+            {
+              "imageUrl": "https://i.ebayimg.com/images/g/OdIAAeSwlqprKj8O/s-l1600.jpg",
+              "width": 1600,
+              "height": 1600
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

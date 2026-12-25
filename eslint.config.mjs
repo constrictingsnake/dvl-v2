@@ -7,7 +7,15 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/.wxt/**', '**/.turbo/**', '**/node_modules/**', '**/.output/**'],
+    ignores: [
+      '**/dist/**',
+      '**/.wxt/**',
+      '**/.turbo/**',
+      '**/node_modules/**',
+      '**/.output/**',
+      '.github/modernize/**',
+      'functions/.local/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

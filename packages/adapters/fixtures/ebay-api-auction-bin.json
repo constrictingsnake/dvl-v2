@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.530Z",
+  "status": 200,
+  "body": {
+    "itemId": "v1|900178891791|0",
+    "legacyItemId": "900178891791",
+    "title": "Rare 2015 Dr. Martens Museum Collection – 1460 Pascal \"A Rake’s Progress\" (Willi",
+    "image": {
+      "imageUrl": "https://i.ebayimg.com/images/g/HgQAAeSwFhhrJMxq/s-l1600.jpg",
+      "width": 1200,
+      "height": 1600
+    },
+    "price": {
+      "value": "225.00",
+      "currency": "USD"
+    },
+    "currentBidPrice": {
+      "value": "100.00",
+      "currency": "USD"
+    },
+    "minimumPriceToBid": {
+      "value": "100.00",
+      "currency": "USD"
+    },
+    "itemEndDate": "2026-12-25T06:07:42.000Z",
+    "buyingOptions": ["FIXED_PRICE", "AUCTION"],
+    "estimatedAvailabilities": [
+      {
+        "estimatedAvailabilityStatus": "IN_STOCK",
+        "estimatedAvailableQuantity": 1,
+        "estimatedSoldQuantity": 0,
+        "estimatedRemainingQuantity": 1
+      }
+    ]
+  }
+}

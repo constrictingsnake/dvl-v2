@@ -15,5 +15,10 @@
   },
   "dependencies": {
     "firebase": "^12.14.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./limits": "./src/limits.ts",
+    "./types": "./src/types.ts"
   }
 }

@@ -10,8 +10,11 @@
     "format:check": "prettier --check .",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "emulators:start": "firebase emulators:start",
-    "emulators:exec": "firebase emulators:exec"
+    "emulators:start": "pnpm --filter @dvl/functions build && firebase emulators:start",
+    "emulators:exec": "firebase emulators:exec",
+    "poller:start": "node functions/scripts/local-poller.mjs start",
+    "poller:stop": "node functions/scripts/local-poller.mjs stop",
+    "poller:status": "node functions/scripts/local-poller.mjs status"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -93,7 +93,11 @@ export interface Item {
 
   // polling / health
   lastPolled: FsTimestamp | null;
-  nextPollAt: FsTimestamp | null; // adaptive polling; null once ended
+  /**
+   * The only thing that decides polling: set = poll once due, null = never.
+   * Items must be created with this set, since the poller's query skips nulls.
+   */
+  nextPollAt: FsTimestamp | null;
   consecutiveErrorCount: number;
   lastError: string | null;
 
@@ -113,6 +117,8 @@ export interface ItemHistory {
   price: number; // minor units (cents)
   bidCount: number | null;
   recordedAt: FsTimestamp;
+  /** When the poller's daily cleanup may delete this. */
+  expireAt: FsTimestamp;
 }
 
 /**

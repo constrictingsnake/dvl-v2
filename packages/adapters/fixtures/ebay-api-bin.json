@@ -1,0 +1,25 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.189Z",
+  "status": 200,
+  "body": {
+    "itemId": "v1|920275647988|0",
+    "legacyItemId": "920275647988",
+    "title": "Men's Size S Black Multicolor Graphic Print Crew Neck Short Sleeve T-Shirt",
+    "image": {
+      "imageUrl": "https://i.ebayimg.com/images/g/vfQAAeSwivVrJ7de/s-l1600.jpg"
+    },
+    "price": {
+      "value": "5.00",
+      "currency": "USD"
+    },
+    "buyingOptions": ["FIXED_PRICE", "BEST_OFFER"],
+    "estimatedAvailabilities": [
+      {
+        "estimatedAvailabilityStatus": "IN_STOCK",
+        "estimatedAvailableQuantity": 1,
+        "estimatedSoldQuantity": 1,
+        "estimatedRemainingQuantity": 1
+      }
+    ]
+  }
+}

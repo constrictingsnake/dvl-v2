@@ -6,5 +6,6 @@ dist
 pnpm-lock.yaml
 *.md
 .claude
+.github/modernize
 # Captured live-DOM fixtures — verbatim snapshots, never reformat.
 packages/adapters/fixtures/*.html

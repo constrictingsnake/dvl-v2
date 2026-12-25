@@ -4,10 +4,23 @@
   "private": true,
   "main": "./src/index.ts",
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "typescript": "*"
+    "@dvl/adapters": "workspace:*",
+    "@dvl/firebase": "workspace:*",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "*",
+    "vitest": "^3.2.6"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1"
+  },
+  "engines": {
+    "node": "22"
   }
 }

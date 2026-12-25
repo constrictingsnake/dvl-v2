@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.150Z",
+  "status": 404,
+  "body": {
+    "errors": [
+      {
+        "errorId": 11003,
+        "domain": "API_BROWSE",
+        "category": "REQUEST",
+        "message": "The specified legacy item Id was not found."
+      }
+    ]
+  }
+}

@@ -18,5 +18,8 @@ ui-debug.log
 pglite-debug.log
 .firebase/
 
+# Built copy of the local background poller
+functions/.local/
+
 # personal scratch / reference (not tracked)
 TODO.txt
