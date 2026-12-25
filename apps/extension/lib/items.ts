@@ -77,7 +77,6 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       listingType: 'auction',
       addedVia: 'manual',
       createdAt: serverTimestamp(),
-      sourceItemId: null,
       title: null,
       imageUrl: null,
       currency: 'USD',

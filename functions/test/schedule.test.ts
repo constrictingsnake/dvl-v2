@@ -5,8 +5,8 @@ import { HOUR, MINUTE, NOW } from './fixtures';
 
 describe('nextPollMs', () => {
   it.each([
-    ['no end time', null, HOUR],
-    ['exactly 24 h left', 24 * HOUR, HOUR],
+    ['no end time', null, 6 * HOUR],
+    ['exactly 24 h left', 24 * HOUR, 6 * HOUR],
     ['just under 24 h', 24 * HOUR - 1, 15 * MINUTE],
     ['exactly 1 h', HOUR, 15 * MINUTE],
     ['just under 1 h', HOUR - 1, 2 * MINUTE],

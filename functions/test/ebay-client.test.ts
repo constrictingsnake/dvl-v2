@@ -35,71 +35,79 @@ function setup(...responses: (Response | Error)[]) {
   };
 }
 
-const error = (errorId: number, value?: string) => ({
-  errorId,
-  message: 'm',
-  parameters: value ? [{ name: 'itemId', value }] : [],
-});
+const error = (errorId: number) => ({ errorId, message: 'm' });
 
 describe('token handling', () => {
   it('reuses the token, then re-mints before it expires', async () => {
     const t = setup(json(200, {}), json(200, {}), json(200, {}));
-    await t.client.getByLegacyId('1');
-    await t.client.getByLegacyId('1');
+    await t.client.getListing('1');
+    await t.client.getListing('1');
     expect(t.mints()).toBe(1);
     t.advance(7200_000 - 60_000);
-    await t.client.getByLegacyId('1');
+    await t.client.getListing('1');
     expect(t.mints()).toBe(2);
   });
 
   it('re-mints once on 401 and retries with the new token', async () => {
     const t = setup(json(401, {}), json(200, { title: 'x' }));
-    expect(await t.client.getByLegacyId('1')).toEqual({ kind: 'ok', item: { title: 'x' } });
+    expect((await t.client.getListing('1')).result).toEqual({ kind: 'ok', item: { title: 'x' } });
     expect(t.auth()).toEqual(['Bearer t1', 'Bearer t2']);
   });
 
   it('gives up after a second 401', async () => {
     const t = setup(json(401, {}), json(401, {}));
-    await expect(t.client.getByLegacyId('1')).rejects.toThrow(EbayRunError);
+    await expect(t.client.getListing('1')).rejects.toThrow(EbayRunError);
   });
 });
 
-describe('getByLegacyId', () => {
+describe('getListing', () => {
   it.each([
     [404, 11001, 'not_found'],
+    [404, 11003, 'not_found'],
     [409, 11004, 'transient'],
     [409, 11008, 'transient'],
     [400, 11018, 'failed'],
   ])('HTTP %i / error %i -> %s', async (status, id, kind) => {
     const t = setup(json(status, { errors: [error(id)] }));
-    expect((await t.client.getByLegacyId('1')).kind).toBe(kind);
+    expect((await t.client.getListing('1')).result.kind).toBe(kind);
   });
 
   it('treats a bare 404, a 500 and a network error as failed, not as ended', async () => {
     const t = setup(json(404, {}), new Response('oops', { status: 500 }), new Error('reset'));
-    for (let i = 0; i < 3; i++) expect((await t.client.getByLegacyId('1')).kind).toBe('failed');
+    for (let i = 0; i < 3; i++) expect((await t.client.getListing('1')).result.kind).toBe('failed');
   });
 
   it.each([403, 429])('HTTP %i stops the run', async (status) => {
-    await expect(setup(json(status, {})).client.getByLegacyId('1')).rejects.toThrow(EbayRunError);
+    await expect(setup(json(status, {})).client.getListing('1')).rejects.toThrow(EbayRunError);
   });
 });
 
-describe('getItems', () => {
-  it('sorts a mixed batch per id and never guesses that a missing id ended', async () => {
-    const [a, b, c] = ['v1|1|0', 'v1|2|0', 'v1|3|0'];
-    const t = setup(json(200, { items: [{ itemId: a }], warnings: [error(11001, b)] }));
-    const results = await t.client.getItems([a, b, c]);
-    expect(t.urls()).toEqual([
-      'https://api.ebay.com/buy/browse/v1/item?item_ids=v1%7C1%7C0,v1%7C2%7C0,v1%7C3%7C0',
-    ]);
-    expect(results.get(a)).toEqual({ kind: 'ok', item: { itemId: a } });
-    expect(results.get(b)).toEqual({ kind: 'not_found' });
-    expect(results.get(c)?.kind).toBe('failed');
+describe('listings with size/color options', () => {
+  const variant = (value: string, status = 'IN_STOCK') => ({
+    legacyItemId: '1',
+    title: 'Shirt, red',
+    price: { value, currency: 'USD' },
+    estimatedAvailabilities: [{ estimatedAvailabilityStatus: status }],
+    primaryItemGroup: { itemGroupTitle: 'Shirt' },
   });
 
-  it('fails every id when the whole call fails', async () => {
-    const results = await setup(json(500, {})).client.getItems(['a', 'b']);
-    expect([...results.values()].map((r) => r.kind)).toEqual(['failed', 'failed']);
+  it('falls back to the item group and uses the cheapest variant in stock', async () => {
+    const items = [variant('9.00'), variant('5.00', 'OUT_OF_STOCK'), variant('7.00')];
+    const t = setup(json(400, { errors: [error(11006)] }), json(200, { items }));
+    const { result, calls } = await t.client.getListing('1');
+    expect(calls).toBe(2);
+    expect(result).toMatchObject({
+      kind: 'ok',
+      item: { title: 'Shirt', price: { value: '7.00' } },
+    });
+    expect(t.urls()[1]).toContain('get_items_by_item_group?item_group_id=1');
+  });
+
+  it('reports a missing group as not found and an empty one as failed', async () => {
+    const first = () => json(400, { errors: [error(11006)] });
+    const gone = setup(first(), json(404, { errors: [error(11002)] }));
+    expect((await gone.client.getListing('1')).result.kind).toBe('not_found');
+    const empty = setup(first(), json(200, { items: [] }));
+    expect((await empty.client.getListing('1')).result.kind).toBe('failed');
   });
 });

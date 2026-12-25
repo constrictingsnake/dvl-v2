@@ -36,3 +36,7 @@ those by hand.)
 | `ebay-live-ended.html` | Closed listing (ended banner) | ✅ captured |
 | `ebay-live-winning.html` | Logged in, "You're the highest bidder" banner | ⏳ deferred (needs a live auction you're winning) |
 | `ebay-live-outbid.html` | Logged in, "You've been outbid" banner | ⏳ deferred (needs a live auction you're outbid on) |
+
+## Browse API fixtures (`ebay-api-*.json`)
+
+Real production responses, saved with `node functions/scripts/fetch-fixture.mjs <name> <listing id>`. The script keeps only the fields we parse, so no seller data is stored. `ebay-api-options.json` was cut by hand from 52 variants to 3 (two in stock, one sold out).

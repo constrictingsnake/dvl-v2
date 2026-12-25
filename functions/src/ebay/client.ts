@@ -1,12 +1,9 @@
-import type { EbayApiItem } from '@dvl/adapters/ebay/normalizeApi';
+import { mergeVariants, type EbayApiItem } from '@dvl/adapters/ebay/normalizeApi';
 
 const API = 'https://api.ebay.com';
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Re-mint this long before the token's real expiry. */
 const TOKEN_MARGIN_MS = 5 * 60_000;
-
-/** Ids per getItems call. To be confirmed against the live API (step 2). */
-export const GET_ITEMS_BATCH_SIZE = 20;
 
 /** What one listing lookup produced. */
 export type ListingResult =
@@ -24,21 +21,23 @@ export type ListingResult =
 export class EbayRunError extends Error {}
 
 export interface EbayClient {
-  /** Look one listing up by its /itm/ number. */
-  getByLegacyId(legacyId: string): Promise<ListingResult>;
-  /** Look up to GET_ITEMS_BATCH_SIZE listings up by RESTful id, in one call. */
-  getItems(itemIds: string[]): Promise<Map<string, ListingResult>>;
+  /** Look one listing up by its /itm/ number. `calls` is the quota it used. */
+  getListing(legacyId: string): Promise<{ result: ListingResult; calls: number }>;
 }
 
 interface EbayError {
   errorId?: number;
   message?: string;
-  parameters?: { name?: string; value?: string }[];
 }
+
+/** "Legacy id is invalid, use the item group": a listing with size/color options. */
+const HAS_OPTIONS = 11006;
 
 function resultForError(error: EbayError | undefined, fallback: string): ListingResult {
   switch (error?.errorId) {
-    case 11001:
+    case 11001: // unknown RESTful id
+    case 11002: // unknown item group
+    case 11003: // unknown legacy id
       return { kind: 'not_found' };
     case 11004:
     case 11008:
@@ -119,39 +118,30 @@ export function createEbayClient(options: {
   }
 
   return {
-    async getByLegacyId(legacyId) {
-      const res = await get(
-        `/item/get_item_by_legacy_id?legacy_item_id=${encodeURIComponent(legacyId)}`,
-      );
-      if (typeof res === 'string') return { kind: 'failed', message: res };
-      if (res.status === 200 && res.body) return { kind: 'ok', item: res.body as EbayApiItem };
-      const errors = (res.body as { errors?: EbayError[] } | null)?.errors;
-      return resultForError(errors?.[0], `HTTP ${res.status}`);
-    },
+    async getListing(legacyId) {
+      const id = encodeURIComponent(legacyId);
+      const res = await get(`/item/get_item_by_legacy_id?legacy_item_id=${id}`);
+      if (typeof res === 'string') return { result: { kind: 'failed', message: res }, calls: 1 };
+      if (res.status === 200 && res.body) {
+        return { result: { kind: 'ok', item: res.body as EbayApiItem }, calls: 1 };
+      }
+      const error = firstError(res.body);
+      if (error?.errorId !== HAS_OPTIONS) {
+        return { result: resultForError(error, `HTTP ${res.status}`), calls: 1 };
+      }
 
-    async getItems(itemIds) {
-      const res = await get(`/item?item_ids=${itemIds.map(encodeURIComponent).join(',')}`);
-      const body = typeof res === 'string' ? null : (res.body as GetItemsBody | null);
-      const found = new Map(body?.items?.map((item) => [item.itemId, item]));
-      const problems = [...(body?.warnings ?? []), ...(body?.errors ?? [])];
-      const fallback = typeof res === 'string' ? res : `missing from batch: HTTP ${res.status}`;
-
-      return new Map(
-        itemIds.map((id): [string, ListingResult] => {
-          const item = found.get(id);
-          if (item) return [id, { kind: 'ok', item }];
-          // Only trust an error that names this id. An unexplained gap is
-          // 'failed', never 'not_found', so a bad batch can't end live items.
-          const problem = problems.find((p) => p.parameters?.some((x) => x.value === id));
-          return [id, resultForError(problem, fallback)];
-        }),
-      );
+      const group = await get(`/item/get_items_by_item_group?item_group_id=${id}`);
+      if (typeof group === 'string') {
+        return { result: { kind: 'failed', message: group }, calls: 2 };
+      }
+      const variants = (group.body as { items?: EbayApiItem[] } | null)?.items ?? [];
+      const result: ListingResult =
+        group.status === 200 && variants.length > 0
+          ? { kind: 'ok', item: mergeVariants(variants) }
+          : resultForError(firstError(group.body), `item group: HTTP ${group.status}`);
+      return { result, calls: 2 };
     },
   };
 }
 
-interface GetItemsBody {
-  items?: EbayApiItem[];
-  warnings?: EbayError[];
-  errors?: EbayError[];
-}
+const firstError = (body: unknown) => (body as { errors?: EbayError[] } | null)?.errors?.[0];

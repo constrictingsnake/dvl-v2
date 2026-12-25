@@ -23,6 +23,30 @@ export interface EbayApiItem {
   itemEndDate?: string; // ISO; absent for Good-'Til-Cancelled
   buyingOptions?: string[];
   estimatedAvailabilities?: { estimatedAvailabilityStatus?: string }[];
+  /** Set on one size/color variant of a listing with options. */
+  primaryItemGroup?: { itemGroupTitle?: string; itemGroupImage?: { imageUrl?: string } };
+}
+
+const isSoldOut = ({ estimatedAvailabilities: list = [] }: EbayApiItem): boolean =>
+  list.length > 0 && list.every((a) => a.estimatedAvailabilityStatus === 'OUT_OF_STOCK');
+
+/**
+ * Treat a listing with size/color options as one item: the cheapest variant
+ * still in stock, under the listing's own title and image. Sold out only when
+ * every variant is.
+ */
+export function mergeVariants(variants: EbayApiItem[]): EbayApiItem {
+  const inStock = variants.filter((v) => !isSoldOut(v));
+  const cents = (v: EbayApiItem) => (v.price ? parseMoneyToMinorUnits(v.price.value) : Infinity);
+  const cheapest = (inStock.length > 0 ? inStock : variants).reduce((a, b) =>
+    cents(b) < cents(a) ? b : a,
+  );
+  const group = cheapest.primaryItemGroup;
+  return {
+    ...cheapest,
+    title: group?.itemGroupTitle ?? cheapest.title,
+    image: group?.itemGroupImage ?? cheapest.image,
+  };
 }
 
 /**
@@ -59,11 +83,6 @@ export function normalizeEbayApi(item: EbayApiItem, nowMs: number): ItemData {
   }
   if (hasAuction && endMs === null) throw new Error('missing itemEndDate on an auction');
 
-  const availabilities = item.estimatedAvailabilities ?? [];
-  const soldOut =
-    availabilities.length > 0 &&
-    availabilities.every((a) => a.estimatedAvailabilityStatus === 'OUT_OF_STOCK');
-
   return {
     url: canonicalEbayUrl(item.legacyItemId),
     site: 'ebay',
@@ -77,7 +96,7 @@ export function normalizeEbayApi(item: EbayApiItem, nowMs: number): ItemData {
     // The DOM flavor reports no end time for pure BIN; match it so a page visit
     // and a poll don't keep overwriting each other.
     endTimeMs: hasAuction ? endMs : null,
-    ended: soldOut || (endMs !== null && endMs <= nowMs),
+    ended: isSoldOut(item) || (endMs !== null && endMs <= nowMs),
     bidStatus: null,
   };
 }

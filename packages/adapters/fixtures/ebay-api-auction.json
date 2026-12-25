@@ -1,0 +1,37 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.503Z",
+  "status": 200,
+  "body": {
+    "itemId": "v1|840237886186|0",
+    "legacyItemId": "840237886186",
+    "title": "Frye Brown Leather Lace-Up Ankle Boots Round Toe Rubber Outsole US 10 M",
+    "image": {
+      "imageUrl": "https://i.ebayimg.com/images/g/WSAAAeSwLJ1rKIcO/s-l1600.jpg",
+      "width": 1320,
+      "height": 893
+    },
+    "price": {
+      "value": "39.50",
+      "currency": "USD"
+    },
+    "currentBidPrice": {
+      "value": "39.50",
+      "currency": "USD"
+    },
+    "minimumPriceToBid": {
+      "value": "40.50",
+      "currency": "USD"
+    },
+    "bidCount": 9,
+    "itemEndDate": "2026-12-28T01:53:31.000Z",
+    "buyingOptions": ["AUCTION"],
+    "estimatedAvailabilities": [
+      {
+        "estimatedAvailabilityStatus": "IN_STOCK",
+        "estimatedAvailableQuantity": 1,
+        "estimatedSoldQuantity": 0,
+        "estimatedRemainingQuantity": 1
+      }
+    ]
+  }
+}

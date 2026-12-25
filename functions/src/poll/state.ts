@@ -28,7 +28,7 @@ const EMPTY: PollerState = {
 
 export const stateRef = (db: Firestore) => db.doc('system/poller');
 
-/** eBay's quota day. Assumed to reset at midnight Pacific; confirm in step 2. */
+/** eBay's quota day resets at midnight Pacific (confirmed via its rate_limit API). */
 const quotaDay = (nowMs: number) =>
   new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
@@ -102,6 +102,7 @@ export async function releaseLease(
   leaseId: string,
   nowMs: number,
   failed: { reason: string; trip: boolean } | null,
+  extraCalls = 0, // made beyond what was reserved
 ): Promise<void> {
   await db.runTransaction(async (tx) => {
     const state = (await tx.get(stateRef(db))).data() as PollerState | undefined;
@@ -109,6 +110,7 @@ export async function releaseLease(
     tx.update(stateRef(db), {
       leaseId: null,
       leaseUntil: null,
+      callsToday: state.callsToday + extraCalls,
       ...(failed
         ? failure(state, failed.reason, nowMs, failed.trip)
         : { consecutiveFailures: 0, trippedUntil: null }),

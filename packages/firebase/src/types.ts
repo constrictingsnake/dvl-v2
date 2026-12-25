@@ -79,8 +79,6 @@ export interface Item {
   listingType: ListingType;
   addedVia: 'capture' | 'manual';
   createdAt: FsTimestamp;
-  /** The site API's own id (eBay RESTful id), set by the first poll. */
-  sourceItemId: string | null;
 
   // listing content (filled and refreshed by the poller)
   title: string | null;

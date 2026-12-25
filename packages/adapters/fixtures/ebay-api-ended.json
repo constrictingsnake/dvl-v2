@@ -1,0 +1,38 @@
+{
+  "capturedAt": "2026-12-25T01:06:16.358Z",
+  "status": 200,
+  "body": {
+    "itemId": "v1|327513252755|0",
+    "legacyItemId": "327513252755",
+    "title": "Ariat 'Brown' Leather Legend Square Toe Cowboy Boots - Women's Size 9C",
+    "image": {
+      "imageUrl": "https://i.ebayimg.com/images/g/cR0AAeSwPvVrJDxF/s-l1600.jpg",
+      "width": 1200,
+      "height": 1600
+    },
+    "price": {
+      "value": "31.00",
+      "currency": "USD"
+    },
+    "currentBidPrice": {
+      "value": "31.00",
+      "currency": "USD"
+    },
+    "minimumPriceToBid": {
+      "value": "32.00",
+      "currency": "USD"
+    },
+    "bidCount": 7,
+    "itemEndDate": "2026-12-25T01:04:00.000Z",
+    "buyingOptions": ["AUCTION"],
+    "estimatedAvailabilities": [
+      {
+        "deliveryOptions": ["SHIP_TO_HOME", "SELLER_ARRANGED_LOCAL_PICKUP"],
+        "estimatedAvailabilityStatus": "OUT_OF_STOCK",
+        "estimatedAvailableQuantity": 0,
+        "estimatedSoldQuantity": 1,
+        "estimatedRemainingQuantity": 0
+      }
+    ]
+  }
+}

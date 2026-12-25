@@ -20,7 +20,7 @@
  * floor — never poll any item more often than this, no matter what.
  */
 export const MIN_POLL_INTERVAL_SECONDS = 60; // 1 min  — auctions ending very soon
-export const MAX_POLL_INTERVAL_SECONDS = 60 * 60; // 1 hour — distant auctions
+export const MAX_POLL_INTERVAL_SECONDS = 6 * 60 * 60; // 6 hours — distant auctions, BIN
 
 /**
  * Reference adaptive schedule: time-until-end → poll interval. Phase 3 implements
@@ -30,7 +30,9 @@ export const ADAPTIVE_POLL_SCHEDULE = [
   { endsWithinSeconds: 10 * 60, intervalSeconds: 60 }, // < 10 min → every 1 min
   { endsWithinSeconds: 60 * 60, intervalSeconds: 2 * 60 }, // < 1 hour → every 2 min
   { endsWithinSeconds: 24 * 60 * 60, intervalSeconds: 15 * 60 }, // < 1 day  → every 15 min
-  { endsWithinSeconds: Infinity, intervalSeconds: 60 * 60 }, // else     → every 1 hour
+  // One eBay call per listing per poll and 5,000 calls a day for the whole app
+  // (getItems batching is refused to our keys), so hourly here won't scale.
+  { endsWithinSeconds: Infinity, intervalSeconds: 6 * 60 * 60 }, // else     → every 6 hours
 ] as const;
 
 /** Poller circuit breaker — trips polling OFF when things go wrong. */

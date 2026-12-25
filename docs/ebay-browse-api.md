@@ -73,7 +73,7 @@ Key points:
 - Browse API default: **5,000 calls/day** (per app; all methods except `getItems`), no approval needed. `getItems` has a separate 5,000/day.
 - Token minting: 1,000 client-credentials requests/day.
 - Higher limits: free Application Growth Check (working app, API License Agreement compliance, OWASP/UTF-8/latest-versions hygiene).
-- Budget math vs our constants (`functions/src/limits.ts`): an auction in its final hour at 1-min polls costs ~60 calls; a distant item at hourly costs 24/day. `MAX_ITEMS_PER_USER = 200` → **one user at the cap uses 4,800 calls/day on hourly polling alone**, so per-item polling doesn't scale past a single heavy user. The poller batches through `getItems` (see the Phase 3 plan in `CLAUDE.md`) and must treat 5,000/day as the hard ceiling.
+- Budget math: `getItems` batching isn't available to us, so each poll of a listing is one call. Polling every 6 h costs 4/day per distant listing (~1,125 listings within our 4,500 budget); an auction's final 24 h costs ~127. 5,000/day is the hard ceiling.
 - **API License Agreement constraint:** no deriving aggregate eBay statistics (average selling prices, category GMV, activity rates). Per-item price history for a user's own tracked items falls under the "specific to the logged-in user" carve-out — never build cross-user analytics on polled data.
 
 ## Response → `ItemData` mapping
@@ -111,8 +111,14 @@ From the official getItem sample (fixed-price item) + method docs:
 4. One manual production `getItemByLegacyId` against a live auction → commit the JSON as the first poller-flavor fixture (also resolves the open items below).
 5. Build `functions/src/ebay/client.ts` (token cache + the two wrappers, env-switchable base URL) and `packages/adapters/src/ebay/normalizeApi.ts` (Browse JSON → `ItemData`), fixture-tested.
 
-## Open items (resolve with the first real call)
+## Verified against production (2026-12-24)
 
-- Exact COMPACT field list — docs describe it functionally but the rendered page doesn't enumerate it; confirm it includes `bidCount`/`currentBidPrice`/`itemEndDate` for auctions.
-- Max ids per `getItems` batch (`{maxAllowedItemIds}` — historically 20).
-- How long an ended auction keeps returning data before flipping to 11001.
+These override anything above that disagrees.
+
+- **`getItems` is not available to our keys:** 403, error 1100 "Insufficient permissions", even though the rate-limit API lists a quota for it. Every poll of a listing is one call from the 5,000/day pool.
+- **`getItemByLegacyId` reports a missing listing as 11003** (HTTP 404), not 11001. `get_items_by_item_group` uses 11002.
+- **Listings with size/color options can't be fetched by legacy id:** HTTP 400, error 11006. Use `get_items_by_item_group?item_group_id=<same id>`, which returns one item per variant. Costs a second call.
+- **COMPACT omits `title`, `image` and `buyingOptions`** and costs the same quota as a full fetch, so we don't use it.
+- **A closed auction** returned its final price, `OUT_OF_STOCK` and a past `itemEndDate` within 20 seconds of closing. The five-month-old listings in our DOM fixtures are 11003 now; exactly when they drop off is unknown.
+- **Auctions with no bids** omit `bidCount` but do have `currentBidPrice` (the opening bid).
+- **The quota resets at midnight Pacific.** Live usage: `GET https://api.ebay.com/developer/analytics/v1_beta/rate_limit/?api_name=browse&api_context=buy`.

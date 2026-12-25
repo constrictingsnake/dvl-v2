@@ -31,7 +31,7 @@ it('removes only the excess when several creates race past the cap', async () =>
   // the same event delivered again changes nothing
   for (const id of racing) await enforceItemCap(db, 'alice', id);
   expect(await count()).toBe(MAX_ITEMS_PER_USER);
-});
+}, 30_000); // competing transactions back off for seconds on the emulator
 
 it("deletes one item's history and nothing else", async () => {
   await items.doc('a').collection('history').add({ price: 1 });

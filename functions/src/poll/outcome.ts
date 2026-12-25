@@ -9,15 +9,12 @@ const TRANSIENT_RETRY_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** A lookup after parsing. A response we can't parse counts as 'failed'. */
-export type PollResult =
-  | { kind: 'ok'; data: ItemData; sourceItemId: string | null }
-  | Exclude<ListingResult, { kind: 'ok' }>;
+export type PollResult = { kind: 'ok'; data: ItemData } | Exclude<ListingResult, { kind: 'ok' }>;
 
 export function parseResult(result: ListingResult, nowMs: number): PollResult {
   if (result.kind !== 'ok') return result;
   try {
-    const data = normalizeEbayApi(result.item, nowMs);
-    return { kind: 'ok', data, sourceItemId: result.item.itemId ?? null };
+    return { kind: 'ok', data: normalizeEbayApi(result.item, nowMs) };
   } catch (error) {
     return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
   }
@@ -57,11 +54,10 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
 
   switch (result.kind) {
     case 'ok': {
-      const { data, sourceItemId } = result;
+      const { data } = result;
       const patch: Partial<Item> = { ...polled, ...changedFields(stored, data) };
       const status = data.ended ? 'ended' : 'active';
       if (stored.status !== status) patch.status = status;
-      if (sourceItemId && stored.sourceItemId !== sourceItemId) patch.sourceItemId = sourceItemId;
       if (stored.consecutiveErrorCount !== 0) patch.consecutiveErrorCount = 0;
       if (stored.lastError !== null) patch.lastError = null;
       patch.nextPollAt = data.ended

@@ -6,6 +6,7 @@ import {
 
 const MIN_MS = MIN_POLL_INTERVAL_SECONDS * 1000;
 const MAX_MS = MAX_POLL_INTERVAL_SECONDS * 1000;
+const MAX_RETRY_MS = 60 * 60_000;
 /** Wait this long after close so the final poll sees the settled price. */
 const AFTER_CLOSE_MS = 30_000;
 
@@ -23,5 +24,5 @@ export function nextPollMs(nowMs: number, endMs: number | null): number {
 
 /** Retry time after `failures` failures in a row: 1, 2, 4 … minutes, up to 1 h. */
 export function retryMs(nowMs: number, failures: number): number {
-  return nowMs + Math.min(MIN_MS * 2 ** (failures - 1), MAX_MS);
+  return nowMs + Math.min(MIN_MS * 2 ** (failures - 1), MAX_RETRY_MS);
 }

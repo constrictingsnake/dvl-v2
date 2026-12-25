@@ -38,13 +38,8 @@ function fakeEbay(
     item: live(id, '15.00'),
   }),
 ) {
-  const getByLegacyId = vi.fn(async (id: string) => answer(id));
-  const getItems = vi.fn(async (ids: string[]) => {
-    const out = new Map<string, ListingResult>();
-    for (const id of ids) out.set(id, await answer(id.split('|')[1]));
-    return out;
-  });
-  return { getByLegacyId, getItems } satisfies EbayClient;
+  const getListing = vi.fn(async (id: string) => ({ result: await answer(id), calls: 1 }));
+  return { getListing } satisfies EbayClient;
 }
 const run = (ebay: EbayClient, at = NOW) => runPoll({ db, ebay, now: () => at });
 
@@ -53,7 +48,7 @@ async function seed(n: number, overrides: Partial<Item> = {}) {
   const batch = db.batch();
   for (let i = 1; i <= n; i++) {
     const id = legacy(i);
-    batch.set(ref(id), item({ url: url(id), sourceItemId: `v1|${id}|0`, ...overrides }));
+    batch.set(ref(id), item({ url: url(id), ...overrides }));
   }
   await batch.commit();
 }
@@ -73,13 +68,10 @@ describe('selection', () => {
     expect(await state()).toBeUndefined();
   });
 
-  it('hydrates pending items one by one and batches known ones', async () => {
-    await seed(25);
+  it('hydrates pending items alongside known ones', async () => {
+    await seed(3);
     await ref(legacy(50)).set(pending({ url: url(legacy(50)) }));
-    const ebay = fakeEbay();
-    expect(await run(ebay)).toMatchObject({ calls: 3, written: 26 });
-    expect(ebay.getByLegacyId).toHaveBeenCalledExactlyOnceWith(legacy(50));
-    expect(ebay.getItems.mock.calls.map(([ids]) => ids.length)).toEqual([20, 5]);
+    expect(await run(fakeEbay())).toMatchObject({ calls: 4, written: 4 });
     expect(await read(ref(legacy(50)))).toMatchObject({ status: 'active', title: 'Boots' });
   });
 
@@ -88,14 +80,12 @@ describe('selection', () => {
     await ref(ID, 'bob').set(item());
     const ebay = fakeEbay();
     expect(await run(ebay)).toMatchObject({ calls: 1, written: 2 });
-    expect(ebay.getItems).toHaveBeenCalledExactlyOnceWith([`v1|${ID}|0`]);
+    expect(ebay.getListing).toHaveBeenCalledExactlyOnceWith(ID);
   });
 
-  it('retries a failing item individually', async () => {
+  it('recovers an item that failed before', async () => {
     await ref().set(item({ consecutiveErrorCount: 1 }));
-    const ebay = fakeEbay();
-    await run(ebay);
-    expect(ebay.getByLegacyId).toHaveBeenCalledOnce();
+    await run(fakeEbay());
     expect((await read()).consecutiveErrorCount).toBe(0);
   });
 });
@@ -104,9 +94,9 @@ describe('writes', () => {
   it('a second unchanged poll adds no history', async () => {
     await ref().set(item());
     await run(fakeEbay());
-    await run(fakeEbay(), NOW + 2 * HOUR);
+    await run(fakeEbay(), NOW + 7 * HOUR);
     expect(await history()).toHaveLength(1);
-    expect((await read()).lastPolled).toEqual(ts(NOW + 2 * HOUR));
+    expect((await read()).lastPolled).toEqual(ts(NOW + 7 * HOUR));
   });
 
   it('two overlapping runs fetch and record once', async () => {
@@ -114,7 +104,7 @@ describe('writes', () => {
     const ebay = fakeEbay();
     const outcomes = await Promise.all([run(ebay), run(ebay)]);
     expect(outcomes.filter((s) => s.written === 1)).toHaveLength(1);
-    expect(ebay.getItems).toHaveBeenCalledOnce();
+    expect(ebay.getListing).toHaveBeenCalledOnce();
     expect(await history()).toHaveLength(1);
   });
 
@@ -143,13 +133,6 @@ describe('writes', () => {
 });
 
 describe('untrusted item docs', () => {
-  it('ignores a sourceItemId belonging to another listing', async () => {
-    await ref().set(item({ sourceItemId: 'v1|999999999999|0' }));
-    const ebay = fakeEbay();
-    await run(ebay);
-    expect(ebay.getByLegacyId).toHaveBeenCalledExactlyOnceWith(ID);
-  });
-
   it('rejects an answer about a different listing', async () => {
     await ref().set(item());
     await run(fakeEbay(() => ({ kind: 'ok', item: live(legacy(9), '1.00') })));
@@ -178,7 +161,7 @@ describe('limits', () => {
 
     const ebay = fakeEbay();
     expect((await run(ebay, NOW + MINUTE)).outcome).toBe('tripped');
-    expect(ebay.getItems).not.toHaveBeenCalled();
+    expect(ebay.getListing).not.toHaveBeenCalled();
 
     const later = NOW + CIRCUIT_BREAKER.cooldownSeconds * 1000;
     expect(await run(ebay, later)).toMatchObject({ outcome: 'ok', written: 12 });
@@ -226,22 +209,29 @@ describe('limits', () => {
     await run(fakeEbay());
     await stateRef(db).update({ callsToday: DAILY_CALL_BUDGET });
     const ebay = fakeEbay();
-    expect((await run(ebay, NOW + 2 * HOUR)).outcome).toBe('over_budget');
-    expect(ebay.getItems).not.toHaveBeenCalled();
+    expect((await run(ebay, NOW + 7 * HOUR)).outcome).toBe('over_budget');
+    expect(ebay.getListing).not.toHaveBeenCalled();
     expect((await run(ebay, NOW + 24 * HOUR)).outcome).toBe('ok');
     expect((await state())?.callsToday).toBe(1);
   });
 
+  it('counts the second call a listing with options needs', async () => {
+    await ref().set(item());
+    const ebay: EbayClient = {
+      getListing: async (id) => ({ result: { kind: 'ok', item: live(id) }, calls: 2 }),
+    };
+    expect((await run(ebay)).calls).toBe(2);
+    expect((await state())?.callsToday).toBe(2);
+  });
+
   it('keeps the last calls for auctions about to close', async () => {
     await ref(legacy(1)).set(item());
-    await ref(legacy(2)).set(
-      item({ url: url(legacy(2)), sourceItemId: null, endTime: ts(NOW + 5 * MINUTE) }),
-    );
+    await ref(legacy(2)).set(item({ url: url(legacy(2)), endTime: ts(NOW + 5 * MINUTE) }));
     await run(fakeEbay(), NOW - 2 * HOUR); // nothing due yet: no state written
     await stateRef(db).set({ callDay: '2027-01-10', callsToday: DAILY_CALL_BUDGET - 1 });
     const ebay = fakeEbay();
     expect(await run(ebay)).toMatchObject({ calls: 1 });
-    expect(ebay.getByLegacyId).toHaveBeenCalledExactlyOnceWith(legacy(2));
+    expect(ebay.getListing).toHaveBeenCalledExactlyOnceWith(legacy(2));
     expect(await read()).toMatchObject({ currentPrice: 1000, nextPollAt: ts(NOW + HOUR) });
   });
 });

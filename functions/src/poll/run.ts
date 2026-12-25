@@ -1,12 +1,7 @@
 import { Timestamp, type Firestore, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import type { Item } from '@dvl/firebase/types';
 import { ebayListingIdFromUrl } from '@dvl/adapters/ebay/identity';
-import {
-  EbayRunError,
-  GET_ITEMS_BATCH_SIZE,
-  type EbayClient,
-  type ListingResult,
-} from '../ebay/client';
+import { EbayRunError, type EbayClient, type ListingResult } from '../ebay/client';
 import { CIRCUIT_BREAKER, FETCH_WINDOW_SECONDS, RESERVED_CALLS } from '../limits';
 import { parseResult, planItemWrite, type ItemWrite, type PollResult } from './outcome';
 import { acquireLease, releaseLease, reserveCalls } from './state';
@@ -34,12 +29,8 @@ export interface PollSummary {
 /** One eBay listing and every tracked item (across users) that points at it. */
 interface Listing {
   legacyId: string;
-  sourceItemId: string | null; // null = look it up individually
   docs: QueryDocumentSnapshot[];
 }
-
-/** One API call and the listings it covers. */
-type Call = { batch: boolean; listings: Listing[] };
 
 export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<PollSummary> {
   const summary: PollSummary = {
@@ -63,6 +54,7 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
   if (!lease.ok) return { ...summary, outcome: lease.reason };
 
   let failure: { reason: string; trip: boolean } | null = null;
+  let extraCalls = 0;
   try {
     const due = (await dueQuery.limit(CIRCUIT_BREAKER.maxItemsPerRun).get()).docs;
     summary.due = due.length;
@@ -83,15 +75,18 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
     }
     wanted.sort((a, b) => urgency(a, startMs) - urgency(b, startMs));
 
-    const calls = planCalls(wanted).slice(0, lease.callsLeft);
-    await reserveCalls(db, lease.id, calls.length);
-    summary.calls = calls.length;
+    // One call each; listings with options turn out to need a second, which is
+    // added when the lease is released.
+    const batch = wanted.slice(0, lease.callsLeft);
+    await reserveCalls(db, lease.id, batch.length);
 
     const fetched = await fetchAll(
       ebay,
-      calls,
+      batch,
       () => now() < startMs + FETCH_WINDOW_SECONDS * 1000,
     );
+    extraCalls = fetched.extraCalls;
+    summary.calls = batch.length + extraCalls;
     const nowMs = now();
     const results = fetched.results.map(([listing, raw]): [Listing, PollResult] => [
       listing,
@@ -126,39 +121,28 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
     failure = { reason: error instanceof Error ? error.message : String(error), trip: false };
   }
 
-  await releaseLease(db, lease.id, now(), failure);
+  await releaseLease(db, lease.id, now(), failure, extraCalls);
   return { ...summary, outcome: failure ? 'failed' : 'ok', failure: failure?.reason ?? null };
 }
 
 /**
  * Item docs are writable by their owner, so nothing in them is trusted: only
- * the numeric listing id is taken from the url, and a sourceItemId is used only
- * if it belongs to that listing. Otherwise one user's edited doc could feed
- * wrong data to everyone tracking the same listing.
+ * the numeric listing id is taken from the url. Otherwise one user's edited doc
+ * could feed wrong data to everyone tracking the same listing.
  */
 function groupByListing(docs: QueryDocumentSnapshot[]) {
   const byId = new Map<string, Listing>();
   const invalid: QueryDocumentSnapshot[] = [];
   for (const doc of docs) {
-    const { site, url, sourceItemId } = doc.data() as Partial<Item>;
+    const { site, url } = doc.data() as Partial<Item>;
     const legacyId = site === 'ebay' && typeof url === 'string' ? ebayListingIdFromUrl(url) : null;
     if (!legacyId || !/^users\/[^/]+\/items\/[^/]+$/.test(doc.ref.path)) {
       invalid.push(doc);
       continue;
     }
-    const listing = byId.get(legacyId) ?? { legacyId, sourceItemId: null, docs: [] };
+    const listing = byId.get(legacyId) ?? { legacyId, docs: [] };
     byId.set(legacyId, listing);
     listing.docs.push(doc);
-    if (typeof sourceItemId === 'string' && sourceItemId.startsWith(`v1|${legacyId}|`)) {
-      listing.sourceItemId ??= sourceItemId;
-    }
-  }
-  // After a failure, ask about the listing on its own: that gives a definite
-  // answer where a batch may not, and isolates an id that breaks its batch.
-  for (const listing of byId.values()) {
-    if (listing.docs.some((doc) => doc.get('consecutiveErrorCount') > 0)) {
-      listing.sourceItemId = null;
-    }
   }
   return { listings: [...byId.values()], invalid };
 }
@@ -174,46 +158,23 @@ function urgency(listing: Listing, nowMs: number): number {
   );
 }
 
-/** Known listings share batch calls; the rest get one call each. Keeps order. */
-function planCalls(listings: Listing[]): Call[] {
-  const calls: Call[] = [];
-  let open: Call | null = null;
-  for (const listing of listings) {
-    if (!listing.sourceItemId) {
-      calls.push({ batch: false, listings: [listing] });
-      continue;
-    }
-    if (!open || open.listings.length >= GET_ITEMS_BATCH_SIZE) {
-      open = { batch: true, listings: [] };
-      calls.push(open);
-    }
-    open.listings.push(listing);
-  }
-  return calls;
-}
-
-/** Make the calls. Stops early, keeping results so far, on a run-level error. */
-async function fetchAll(ebay: EbayClient, calls: Call[], hasTime: () => boolean) {
+/** Look listings up. Stops early, keeping results so far, on a run-level error. */
+async function fetchAll(ebay: EbayClient, listings: Listing[], hasTime: () => boolean) {
   const results: [Listing, ListingResult][] = [];
+  let extraCalls = 0;
   let error: EbayRunError | null = null;
-  await inPool(calls, FETCH_CONCURRENCY, async ({ batch, listings }) => {
-    if (error || !hasTime()) return; // still due, so the next run picks them up
+  await inPool(listings, FETCH_CONCURRENCY, async (listing) => {
+    if (error || !hasTime()) return; // still due, so the next run picks it up
     try {
-      if (!batch) {
-        results.push([listings[0], await ebay.getByLegacyId(listings[0].legacyId)]);
-        return;
-      }
-      const found = await ebay.getItems(listings.map((l) => l.sourceItemId!));
-      for (const listing of listings) {
-        const missing: ListingResult = { kind: 'failed', message: 'missing from batch' };
-        results.push([listing, found.get(listing.sourceItemId!) ?? missing]);
-      }
+      const { result, calls } = await ebay.getListing(listing.legacyId);
+      results.push([listing, result]);
+      extraCalls += calls - 1;
     } catch (e) {
       if (!(e instanceof EbayRunError)) throw e;
       error = e;
     }
   });
-  return { results, error: error as EbayRunError | null };
+  return { results, extraCalls, error: error as EbayRunError | null };
 }
 
 function checkIdentity(listing: Listing, result: ListingResult): ListingResult {

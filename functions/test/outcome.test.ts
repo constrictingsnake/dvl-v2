@@ -6,10 +6,9 @@ import { HOUR, item, listing, MINUTE, NOW, pending, ts } from './fixtures';
 const ok = (patch: Partial<ItemData> = {}): PollResult => ({
   kind: 'ok',
   data: { ...listing, ...patch },
-  sourceItemId: 'v1|100000000001|0',
 });
 const failed: PollResult = { kind: 'failed', message: 'HTTP 500' };
-const bookkeeping = { lastPolled: ts(NOW), nextPollAt: ts(NOW + HOUR) };
+const bookkeeping = { lastPolled: ts(NOW), nextPollAt: ts(NOW + 6 * HOUR) };
 
 describe('planItemWrite: ok', () => {
   it('unchanged writes bookkeeping only, despite image and sub-second differences', () => {
@@ -39,7 +38,6 @@ describe('planItemWrite: ok', () => {
       currentPrice: 1000,
       bidCount: 1,
       endTime: ts(listing.endTimeMs!),
-      sourceItemId: 'v1|100000000001|0',
     });
     expect(history?.price).toBe(1000);
   });

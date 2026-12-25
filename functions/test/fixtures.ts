@@ -29,7 +29,6 @@ export function item(overrides: Partial<Item> = {}): Item {
     listingType: 'auction',
     addedVia: 'capture',
     createdAt: ts(NOW - 24 * HOUR),
-    sourceItemId: 'v1|100000000001|0',
     title: 'Boots',
     imageUrl: 'https://img/page.webp',
     currency: 'USD',
@@ -63,7 +62,6 @@ export function item(overrides: Partial<Item> = {}): Item {
 export const pending = (overrides: Partial<Item> = {}): Item =>
   item({
     addedVia: 'manual',
-    sourceItemId: null,
     title: null,
     imageUrl: null,
     currentPrice: null,

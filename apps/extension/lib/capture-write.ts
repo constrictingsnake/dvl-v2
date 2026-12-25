@@ -111,7 +111,6 @@ export async function upsertCapturedItem(
       listingType: data.listingType,
       addedVia: 'capture',
       createdAt: serverTimestamp(),
-      sourceItemId: null,
       title: data.title,
       imageUrl: data.imageUrl,
       currency: data.currency,
