@@ -11,6 +11,9 @@ import {
 
 const RULES_PATH = fileURLToPath(new URL('../../../firestore.rules', import.meta.url));
 
+// emulators:exec sets this; the default matches firebase.json.
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080').split(':');
+
 let testEnv: RulesTestEnvironment;
 
 const ALICE = 'alice';
@@ -21,8 +24,8 @@ beforeAll(async () => {
     projectId: 'dvl-auction-tracker',
     firestore: {
       rules: readFileSync(RULES_PATH, 'utf8'),
-      host: 'localhost',
-      port: 8080,
+      host,
+      port: Number(port),
     },
   });
 });

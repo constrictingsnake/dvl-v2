@@ -80,20 +80,16 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
     const batch = wanted.slice(0, lease.callsLeft);
     await reserveCalls(db, lease.id, batch.length);
 
-    const fetched = await fetchAll(
-      ebay,
-      batch,
-      () => now() < startMs + FETCH_WINDOW_SECONDS * 1000,
-    );
+    const fetched = await fetchAll(ebay, batch, now, startMs + FETCH_WINDOW_SECONDS * 1000);
     extraCalls = fetched.extraCalls;
     summary.calls = batch.length + extraCalls;
-    const nowMs = now();
-    const results = fetched.results.map(([listing, raw]): [Listing, PollResult] => [
+    const results = fetched.results.map(({ listing, raw, askedAt }) => ({
       listing,
-      parseResult(checkIdentity(listing, raw), nowMs),
-    ]);
+      askedAt,
+      result: parseResult(checkIdentity(listing, raw), askedAt),
+    }));
 
-    const failures = results.filter(([, r]) => r.kind === 'failed').length;
+    const failures = results.filter(({ result }) => result.kind === 'failed').length;
     const outage =
       results.length >= CIRCUIT_BREAKER.minLookupsForErrorRate &&
       failures / results.length > CIRCUIT_BREAKER.errorRateThreshold;
@@ -102,10 +98,10 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
       failure = { reason: `${failures} of ${results.length} lookups failed`, trip: true };
     }
 
-    for (const [listing, result] of results) {
+    for (const { listing, result, askedAt } of results) {
       // In an outage the listings aren't at fault, so don't count it against them.
       if (outage && result.kind === 'failed') continue;
-      for (const doc of listing.docs) writes.push([doc, planSafely(doc, result, nowMs)]);
+      for (const doc of listing.docs) writes.push([doc, planSafely(doc, result, askedAt)]);
     }
 
     await inPool(writes, WRITE_CONCURRENCY, async ([doc, write]) => {
@@ -159,15 +155,19 @@ function urgency(listing: Listing, nowMs: number): number {
 }
 
 /** Look listings up. Stops early, keeping results so far, on a run-level error. */
-async function fetchAll(ebay: EbayClient, listings: Listing[], hasTime: () => boolean) {
-  const results: [Listing, ListingResult][] = [];
+async function fetchAll(ebay: EbayClient, listings: Listing[], now: () => number, stopAt: number) {
+  // askedAt is when the request went out. Outcomes are judged by that time, not
+  // by when they're saved: a laptop can sleep in between, and a price from
+  // before the close must not be stored as the final one.
+  const results: { listing: Listing; raw: ListingResult; askedAt: number }[] = [];
   let extraCalls = 0;
   let error: EbayRunError | null = null;
   await inPool(listings, FETCH_CONCURRENCY, async (listing) => {
-    if (error || !hasTime()) return; // still due, so the next run picks it up
+    const askedAt = now();
+    if (error || askedAt >= stopAt) return; // still due, so the next run picks it up
     try {
-      const { result, calls } = await ebay.getListing(listing.legacyId);
-      results.push([listing, result]);
+      const { result: raw, calls } = await ebay.getListing(listing.legacyId);
+      results.push({ listing, raw, askedAt });
       extraCalls += calls - 1;
     } catch (e) {
       if (!(e instanceof EbayRunError)) throw e;

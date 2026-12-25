@@ -3,9 +3,11 @@
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   runTransaction,
   serverTimestamp,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { WithId, Item } from '@dvl/firebase';
@@ -110,8 +112,9 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
 /**
  * Transactionally delete users/{uid}/items/{itemId} and decrement itemCount.
  *
- * NOTE: deleting a doc does NOT delete its subcollections. Once `history` docs
- * exist, removal will need a recursive delete.
+ * Deleting a doc leaves its subcollections behind, so the price history is
+ * cleared afterwards. If that part is interrupted, the poller's daily cleanup
+ * removes the leftovers once they expire.
  */
 export async function removeItem(uid: string, itemId: string): Promise<void> {
   const db = getDb();
@@ -123,4 +126,11 @@ export async function removeItem(uid: string, itemId: string): Promise<void> {
     tx.delete(itemRef);
     tx.update(userRef, { itemCount: Math.max(0, count - 1) });
   });
+
+  const history = (await getDocs(collection(itemRef, 'history'))).docs;
+  for (let i = 0; i < history.length; i += 500) {
+    const batch = writeBatch(db); // 500 is Firestore's per-batch limit
+    for (const snapshot of history.slice(i, i + 500)) batch.delete(snapshot.ref);
+    await batch.commit();
+  }
 }

@@ -8,6 +8,9 @@ import type { Item, ItemData } from '@dvl/firebase';
 
 const PROJECT = 'demo-ext-writes';
 const UID = 'alice';
+// emulators:exec sets this; the default matches firebase.json.
+const HOST = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
+const [host, port] = [HOST.split(':')[0], Number(HOST.split(':')[1])];
 const dbs = vi.hoisted(() => ({ full: null as unknown, lite: null as unknown }));
 
 vi.mock('@dvl/firebase', () => ({
@@ -21,13 +24,13 @@ const fullApp = initializeApp({ projectId: PROJECT, apiKey: 'x' }, 'full');
 const liteApp = initializeApp({ projectId: PROJECT, apiKey: 'x' }, 'lite');
 const mockUserToken = { user_id: UID };
 const fullDb = full.getFirestore(fullApp);
-full.connectFirestoreEmulator(fullDb, '127.0.0.1', 8080, { mockUserToken });
+full.connectFirestoreEmulator(fullDb, host, port, { mockUserToken });
 const liteDb = lite.getFirestore(liteApp);
-lite.connectFirestoreEmulator(liteDb, '127.0.0.1', 8080, { mockUserToken });
+lite.connectFirestoreEmulator(liteDb, host, port, { mockUserToken });
 dbs.full = fullDb;
 dbs.lite = liteDb;
 
-const { createPendingItem } = await import('../lib/items');
+const { createPendingItem, removeItem } = await import('../lib/items');
 const { upsertCapturedItem } = await import('../lib/capture-write');
 
 const ID = '358792978410';
@@ -52,10 +55,9 @@ const data: ItemData = {
 };
 
 beforeEach(async () => {
-  await fetch(
-    `http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: 'DELETE' },
-  );
+  await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, {
+    method: 'DELETE',
+  });
   await lite.setDoc(userRef, { itemCount: 0 });
 });
 
@@ -87,6 +89,18 @@ describe('item creation', () => {
     await lite.updateDoc(userRef, { itemCount: 2 });
     await expect(upsertCapturedItem(UID, data, 'save')).rejects.toThrow(/Limit/);
   });
+});
+
+it('removing an item clears its price history and only its own', async () => {
+  await upsertCapturedItem(UID, data, 'save');
+  const other = lite.collection(liteDb, 'users', UID, 'items', 'ebay-2', 'history');
+  await lite.addDoc(other, { price: 1 });
+  const history = lite.collection(itemRef, 'history');
+  await Promise.all([1, 2, 3].map((price) => lite.addDoc(history, { price })));
+  await removeItem(UID, `ebay-${ID}`);
+  expect((await lite.getDocs(history)).size).toBe(0);
+  expect((await lite.getDocs(other)).size).toBe(1);
+  expect(await itemCount()).toBe(0);
 });
 
 describe('capture on a tracked item', () => {

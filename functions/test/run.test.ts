@@ -108,6 +108,23 @@ describe('writes', () => {
     expect(await history()).toHaveLength(1);
   });
 
+  it('does not call a pre-close price final when the machine slept before saving', async () => {
+    const end = NOW + MINUTE;
+    await ref().set(item({ endTime: ts(end) }));
+    let clock = NOW;
+    const ebay = fakeEbay((id) => {
+      clock = NOW + HOUR; // asleep past the close
+      return {
+        kind: 'ok',
+        item: { ...live(id, '15.00'), itemEndDate: new Date(end).toISOString() },
+      };
+    });
+    await runPoll({ db, ebay, now: () => clock });
+    const saved = await read();
+    expect(saved.status).toBe('active');
+    expect(saved.nextPollAt!.toMillis()).toBeLessThan(clock); // still due: gets the real final price
+  });
+
   it('does not recreate an item removed mid-run', async () => {
     await ref().set(item());
     const ebay = fakeEbay(async (id) => {

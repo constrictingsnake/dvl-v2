@@ -117,7 +117,7 @@ export interface ItemHistory {
   price: number; // minor units (cents)
   bidCount: number | null;
   recordedAt: FsTimestamp;
-  /** Firestore TTL field. Must not be recordedAt: TTL deletes once it's past. */
+  /** When the poller's daily cleanup may delete this. */
   expireAt: FsTimestamp;
 }
 

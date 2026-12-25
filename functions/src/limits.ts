@@ -58,7 +58,7 @@ export const MONTHLY_BUDGET_USD = 10;
 export const STALE_AFTER_FAILURES = 3;
 export const ERROR_AFTER_FAILURES = 10;
 
-/** How long price-history snapshots live before Firestore TTL removes them. */
+/** How long price-history snapshots live before the daily cleanup removes them. */
 export const HISTORY_RETENTION_DAYS = 90;
 
 /**

@@ -1,7 +1,8 @@
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
-const HOST = '127.0.0.1:8080';
+// emulators:exec sets this; the default matches firebase.json.
+const HOST = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
 
 /**
  * Admin Firestore pinned to the local emulator. Each test file passes its own

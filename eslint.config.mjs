@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/.output/**',
       '.github/modernize/**',
+      'functions/.local/**',
     ],
   },
   js.configs.recommended,
