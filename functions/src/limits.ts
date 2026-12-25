@@ -39,6 +39,8 @@ export const CIRCUIT_BREAKER = {
   maxItemsPerRun: 500,
   /** Trip if a run's error rate exceeds this fraction (0..1). */
   errorRateThreshold: 0.5,
+  /** Lookups needed before the error rate means anything (1 bad item of 1 isn't an outage). */
+  minLookupsForErrorRate: 10,
   /** Trip after this many consecutive failed runs. */
   consecutiveFailureThreshold: 5,
   /** Once tripped, skip polling for this long before retrying. */
@@ -56,3 +58,18 @@ export const ERROR_AFTER_FAILURES = 10;
 
 /** How long price-history snapshots live before Firestore TTL removes them. */
 export const HISTORY_RETENTION_DAYS = 90;
+
+/**
+ * eBay calls allowed per day, below the hard 5,000 quota. Once only the reserve
+ * is left, it's kept for auctions in their final hour.
+ */
+export const DAILY_CALL_BUDGET = 4_500;
+export const RESERVED_CALLS = 500;
+
+/**
+ * One run's time limits. The lease must outlast the Function timeout, so a run
+ * that gets killed can't overlap the next; fetching stops early enough to write.
+ */
+export const RUN_TIMEOUT_SECONDS = 120;
+export const RUN_LEASE_SECONDS = 150;
+export const FETCH_WINDOW_SECONDS = 75;
