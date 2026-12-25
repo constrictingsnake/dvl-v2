@@ -7,7 +7,9 @@ export default defineConfig({
     name: 'Auction Tracker',
     description: 'Track saved auctions across eBay, GovDeals, and more in a unified dashboard.',
     // `identity` powers chrome.identity.launchWebAuthFlow for Google sign-in (step 7).
-    permissions: ['identity'],
+    // alarms + notifications + storage: checking for alerts each minute, showing
+    // them, and remembering which were shown (lib/alert-delivery.ts).
+    permissions: ['identity', 'alarms', 'notifications', 'storage'],
     // Public key derived from extension.pem (private key NOT committed).
     // Pins the extension ID to: bjicpagnabmhmkodglkgjcpdklngdmgo
     // Step 7 OAuth redirect URI: https://bjicpagnabmhmkodglkgjcpdklngdmgo.chromiumapp.org/

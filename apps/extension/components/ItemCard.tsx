@@ -1,6 +1,11 @@
+import { lazy, Suspense, useState } from 'react';
 import type { WithId, Item } from '@dvl/firebase';
+import { AlertSettings } from '@/components/AlertSettings';
 import { formatMoney } from '@/lib/formatMoney';
 import { formatEndTime, isEndingSoon } from '@/lib/formatTime';
+
+// Recharts is heavy, so it loads the first time someone opens a chart.
+const PriceHistory = lazy(() => import('@/components/PriceHistory'));
 
 // One tracked auction, rendered as a card. Reads a single item; the remove
 // control calls back up to the list (which owns the removeItem write). Follows
@@ -9,13 +14,19 @@ import { formatEndTime, isEndingSoon } from '@/lib/formatTime';
 
 interface ItemCardProps {
   item: WithId<Item>;
+  uid?: string;
   onRemove: (itemId: string) => void;
   /** 1-based position in the visible list — renders as the "01" lot number on the swatch. */
   index?: number;
 }
 
-export function ItemCard({ item, onRemove, index }: ItemCardProps) {
+export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
   const endingSoon = isEndingSoon(item.endTime);
+  const [open, setOpen] = useState<'alerts' | 'history' | null>(null);
+  const toggle = (panel: 'alerts' | 'history') => setOpen(open === panel ? null : panel);
+  const alertCount = [item.notify?.minutesBefore, item.notify?.priceThreshold, item.maxBid].filter(
+    (setting) => setting != null,
+  ).length;
 
   return (
     <div className="flex gap-4 border border-neutral-900 bg-neutral-50 p-5">
@@ -70,7 +81,44 @@ export function ItemCard({ item, onRemove, index }: ItemCardProps) {
             {formatEndTime(item.endTime)}
           </span>
         </div>
+
+        {uid && (
+          <>
+            <div className="mt-3 flex gap-4">
+              {item.status !== 'ended' && (
+                <PanelToggle active={open === 'alerts'} onClick={() => toggle('alerts')}>
+                  Alerts{alertCount > 0 && ` · ${alertCount} on`}
+                </PanelToggle>
+              )}
+              <PanelToggle active={open === 'history'} onClick={() => toggle('history')}>
+                History
+              </PanelToggle>
+            </div>
+            {open === 'alerts' && item.status !== 'ended' && (
+              <AlertSettings uid={uid} item={item} onDone={() => setOpen(null)} />
+            )}
+            {open === 'history' && (
+              <Suspense fallback={null}>
+                <PriceHistory uid={uid} itemId={item.id} currency={item.currency} />
+              </Suspense>
+            )}
+          </>
+        )}
       </div>
     </div>
+  );
+}
+
+function PanelToggle(props: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={props.onClick}
+      aria-expanded={props.active}
+      className={`text-left font-mono text-[10px] uppercase tracking-wide hover:text-neutral-900 ${
+        props.active ? 'text-neutral-900 underline underline-offset-4' : 'text-neutral-400'
+      }`}
+    >
+      {props.children}
+    </button>
   );
 }

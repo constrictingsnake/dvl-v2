@@ -51,7 +51,7 @@ export async function ensureUserDoc(user: AuthUser): Promise<void> {
       itemCount: 0,
       defaultNotify: {
         onOutbid: false,
-        minutesBefore: null,
+        minutesBefore: 10,
         priceThreshold: null,
         priceThresholdDirection: null,
       },

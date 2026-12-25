@@ -30,6 +30,7 @@ export function ItemList() {
         <ItemCard
           key={item.id}
           item={item}
+          uid={uid}
           index={i + 1}
           onRemove={(id) => uid && removeItem(uid, id)}
         />
