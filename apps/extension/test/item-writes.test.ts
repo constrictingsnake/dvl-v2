@@ -30,7 +30,7 @@ lite.connectFirestoreEmulator(liteDb, host, port, { mockUserToken });
 dbs.full = fullDb;
 dbs.lite = liteDb;
 
-const { createPendingItem, removeItem } = await import('../lib/items');
+const { createPendingItem, removeItem, retryItem } = await import('../lib/items');
 const { upsertCapturedItem } = await import('../lib/capture-write');
 
 const ID = '358792978410';
@@ -89,6 +89,21 @@ describe('item creation', () => {
     await lite.updateDoc(userRef, { itemCount: 2 });
     await expect(upsertCapturedItem(UID, data, 'save')).rejects.toThrow(/Limit/);
   });
+});
+
+it('retry makes a stopped item due again and keeps everything else', async () => {
+  await upsertCapturedItem(UID, data, 'save');
+  const before = await readItem();
+  await lite.updateDoc(itemRef, {
+    status: 'error',
+    nextPollAt: null,
+    consecutiveErrorCount: 10,
+    lastError: 'HTTP 500',
+  });
+  await retryItem(UID, `ebay-${ID}`);
+  const { nextPollAt, ...item } = await readItem();
+  expect(nextPollAt!.toMillis()).toBeGreaterThanOrEqual(before.nextPollAt!.toMillis());
+  expect({ ...item, nextPollAt: before.nextPollAt }).toEqual({ ...before, status: 'pending' });
 });
 
 it('removing an item clears its price history and only its own', async () => {

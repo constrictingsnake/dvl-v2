@@ -9,7 +9,7 @@ const ok = (patch: Partial<ItemData> = {}): PollResult => ({
   data: { ...listing, ...patch },
 });
 const failed: PollResult = { kind: 'failed', message: 'HTTP 500' };
-const bookkeeping = { lastPolled: ts(NOW), nextPollAt: ts(NOW + 6 * HOUR) };
+const bookkeeping = { lastPolled: ts(NOW), lastReadAt: ts(NOW), nextPollAt: ts(NOW + 6 * HOUR) };
 
 describe('planItemWrite: ok', () => {
   it('unchanged writes bookkeeping only, despite image and sub-second differences', () => {
@@ -98,6 +98,7 @@ describe('planItemWrite: problems', () => {
     [9, 10, 'error', null],
   ])('failure after %i earlier ones', (before, count, status, wait) => {
     const { patch } = planItemWrite(item({ consecutiveErrorCount: before }), failed, NOW);
+    expect(patch).not.toHaveProperty('lastReadAt');
     expect(patch.consecutiveErrorCount).toBe(count);
     expect(patch.status).toBe(status);
     expect(patch.nextPollAt).toEqual(wait === null ? null : ts(NOW + wait));

@@ -7,6 +7,7 @@ import {
   onSnapshot,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -102,6 +103,19 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       group: null,
     });
     tx.update(userRef, { itemCount: count + 1 });
+  });
+}
+
+/**
+ * Check an item again now, as if it were new. It shows as pending until the
+ * poller answers, since we don't know yet whether the listing is still live.
+ */
+export async function retryItem(uid: string, itemId: string): Promise<void> {
+  await updateDoc(doc(getDb(), 'users', uid, 'items', itemId), {
+    status: 'pending',
+    consecutiveErrorCount: 0,
+    lastError: null,
+    nextPollAt: serverTimestamp(),
   });
 }
 

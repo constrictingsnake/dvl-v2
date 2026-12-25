@@ -52,7 +52,11 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
   switch (result.kind) {
     case 'ok': {
       const { data } = result;
-      const patch: Partial<Item> = { ...polled, ...changedFields(stored, data) };
+      const patch: Partial<Item> = {
+        ...polled,
+        lastReadAt: now,
+        ...changedFields(stored, data),
+      };
       const status = data.ended ? 'ended' : 'active';
       if (stored.status !== status) patch.status = status;
       if (stored.consecutiveErrorCount !== 0) patch.consecutiveErrorCount = 0;

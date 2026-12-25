@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { selectVisibleItems, useAppStore } from '@/store/useAppStore';
 import { removeItem } from '@/lib/items';
@@ -12,6 +13,13 @@ export function ItemList() {
   const items = useAppStore(useShallow(selectVisibleItems));
   const totalItems = useAppStore((s) => s.items.length);
   const uid = useAppStore((s) => s.user?.uid);
+
+  // Repaint each minute so "5m left" and "5m ago" keep moving between updates.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (status === 'loading')
     return <p className="font-mono text-xs uppercase tracking-wider text-neutral-400">Loading…</p>;

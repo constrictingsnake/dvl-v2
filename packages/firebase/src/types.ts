@@ -92,7 +92,9 @@ export interface Item {
   bidStatus: BidStatus;
 
   // polling / health
-  lastPolled: FsTimestamp | null;
+  lastPolled: FsTimestamp | null; // last check, successful or not
+  /** Last check that got data. Missing until the first one, and on old items. */
+  lastReadAt?: FsTimestamp;
   /**
    * The only thing that decides polling: set = poll once due, null = never.
    * Items must be created with this set, since the poller's query skips nulls.
