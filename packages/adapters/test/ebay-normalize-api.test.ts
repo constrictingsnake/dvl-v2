@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ItemData } from '@dvl/firebase';
+import type { ItemData } from '../src';
 import { mergeVariants, normalizeEbayApi, type EbayApiItem } from '../src/ebay/normalizeApi';
 
-// Captured production responses (functions/scripts/fetch-fixture.mjs).
+// Captured production responses (packages/adapters/scripts/fetch-fixture.mjs).
 function fixture<T = EbayApiItem>(name: string) {
   const url = new URL(`../fixtures/ebay-api-${name}.json`, import.meta.url);
   const { capturedAt, body } = JSON.parse(readFileSync(url, 'utf8'));
@@ -29,7 +29,6 @@ describe('normalizeEbayApi (captured responses)', () => {
       bidCount: 9,
       endTimeMs: Date.parse('2026-12-28T01:53:31.000Z'),
       ended: false,
-      bidStatus: null,
     });
   });
 
@@ -46,7 +45,6 @@ describe('normalizeEbayApi (captured responses)', () => {
       bidCount: 0,
       endTimeMs: Date.parse('2026-12-25T06:07:42.000Z'),
       ended: false,
-      bidStatus: null,
     });
   });
 
@@ -63,7 +61,6 @@ describe('normalizeEbayApi (captured responses)', () => {
       bidCount: null,
       endTimeMs: null,
       ended: false,
-      bidStatus: null,
     });
   });
 
@@ -80,7 +77,6 @@ describe('normalizeEbayApi (captured responses)', () => {
       bidCount: 7,
       endTimeMs: Date.parse('2026-12-25T01:04:00.000Z'),
       ended: true,
-      bidStatus: null,
     });
   });
 
@@ -98,7 +94,6 @@ describe('normalizeEbayApi (captured responses)', () => {
       bidCount: null,
       endTimeMs: null,
       ended: false,
-      bidStatus: null,
     });
     const soldOut = body.items.filter(
       (v) => v.estimatedAvailabilities?.[0].estimatedAvailabilityStatus === 'OUT_OF_STOCK',
@@ -136,7 +131,6 @@ const parsedAuction: ItemData = {
   bidCount: 3,
   endTimeMs: Date.parse(END),
   ended: false,
-  bidStatus: null,
 };
 
 describe('normalizeEbayApi (edge cases)', () => {

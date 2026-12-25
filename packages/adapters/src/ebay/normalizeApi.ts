@@ -50,9 +50,8 @@ export function mergeVariants(variants: EbayApiItem[]): EbayApiItem {
 }
 
 /**
- * Map a Browse API item (the poller flavor) onto the ItemData contract. Throws
+ * Map a Browse API item onto ItemData. Throws
  * on missing required fields so a changed response can't write garbage.
- * bidStatus is always null: an app token can't see who the high bidder is.
  */
 export function normalizeEbayApi(item: EbayApiItem, nowMs: number): ItemData {
   if (!item.legacyItemId) throw new Error('missing legacyItemId');
@@ -96,6 +95,5 @@ export function normalizeEbayApi(item: EbayApiItem, nowMs: number): ItemData {
     // A fixed-price listing's end date just keeps renewing, so it isn't a deadline.
     endTimeMs: hasAuction ? endMs : null,
     ended: isSoldOut(item) || (endMs !== null && endMs <= nowMs),
-    bidStatus: null,
   };
 }

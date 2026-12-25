@@ -1,8 +1,8 @@
 // Save a real Browse API response as an adapter test fixture.
-//   node functions/scripts/fetch-fixture.mjs <name> <listing id>
+//   node --env-file=<your keys> packages/adapters/scripts/fetch-fixture.mjs <name> <listing id>
+// The keys file sets EBAY_CLIENT_ID and EBAY_CLIENT_SECRET. Name it *.local, which git ignores.
 // Only the fields below are kept, which drops the seller, location and description.
 import { writeFileSync } from 'node:fs';
-import { readSecrets } from './secrets.mjs';
 
 const KEEP = [
   'itemId',
@@ -25,7 +25,8 @@ if (!/^[a-z-]+$/.test(name ?? '') || !/^\d+$/.test(id ?? '')) {
   throw new Error('usage: fetch-fixture.mjs <name> <listing id>');
 }
 
-const { clientId, clientSecret } = readSecrets();
+const { EBAY_CLIENT_ID: clientId, EBAY_CLIENT_SECRET: clientSecret } = process.env;
+if (!clientId || !clientSecret) throw new Error('missing eBay keys');
 const auth = await fetch('https://api.ebay.com/identity/v1/oauth2/token', {
   method: 'POST',
   headers: {
@@ -54,7 +55,7 @@ if (body.errors?.[0]?.errorId === 11006) {
 if (body.items) body = { items: body.items.map(trim) };
 else if (!body.errors) body = trim(body);
 
-const file = new URL(`../../packages/adapters/fixtures/ebay-api-${name}.json`, import.meta.url);
+const file = new URL(`../fixtures/ebay-api-${name}.json`, import.meta.url);
 const capturedAt = new Date().toISOString();
 writeFileSync(file, `${JSON.stringify({ capturedAt, status, body }, null, 2)}\n`);
 console.log(name, 'HTTP', status, body.title ?? body.items?.length ?? body.errors?.[0]?.errorId);

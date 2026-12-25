@@ -27,7 +27,6 @@ describe('auctions', () => {
       bidCount: 11,
       endTimeMs: Date.parse('2026-12-26T14:31:56Z'),
       ended: false,
-      bidStatus: null,
     });
   });
 
@@ -90,7 +89,6 @@ it('flea market item', () => {
     bidCount: null,
     endTimeMs: null,
     ended: false,
-    bidStatus: null,
   });
   expect(() => normalizeYahooFlea({ ...fixture('flea'), status: 'NEW_THING' })).toThrow(/status/);
 });

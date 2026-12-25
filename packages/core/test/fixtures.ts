@@ -17,7 +17,6 @@ export const listing: ItemData = {
   bidCount: 1,
   endTimeMs: NOW + 48 * HOUR,
   ended: false,
-  bidStatus: null,
 };
 
 /** An item already polled once and matching `listing`. */

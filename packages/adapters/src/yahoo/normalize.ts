@@ -91,7 +91,6 @@ export function normalizeYahooAuction(item: YahooAuction): ItemData {
     bidCount: isFixed ? null : yen(item.bids, 'bids'),
     endTimeMs,
     ended: isEnded(item.status, 'open', ['closed']),
-    bidStatus: null,
   };
 }
 
@@ -111,6 +110,5 @@ export function normalizeYahooFlea(item: YahooFleaItem): ItemData {
     bidCount: null,
     endTimeMs: null,
     ended: isEnded(item.status, 'OPEN', ['SOLD']),
-    bidStatus: null,
   };
 }

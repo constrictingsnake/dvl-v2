@@ -1,6 +1,6 @@
 # eBay Browse API — implementation reference
 
-Researched 2026-07-17 against developer.ebay.com (Browse API reference, Buying Integration Guide, OAuth guide, API Call Limits, Application Growth Check, Marketplace Account Deletion guide). This is the source of truth for the Phase 3 poller's eBay side. Facts below were verified against the live docs; the two open items are flagged at the bottom.
+Researched 2026-07-17 against developer.ebay.com (Browse API reference, Buying Integration Guide, OAuth guide, API Call Limits, Application Growth Check, Marketplace Account Deletion guide). Facts came from the live docs; what we then saw in production is at the bottom and wins where they disagree.
 
 ## TL;DR
 
@@ -24,10 +24,10 @@ grant_type=client_credentials&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_sco
 Response: `{ "access_token": "...", "expires_in": 7200, "token_type": "Application Access Token" }`.
 
 - All Browse methods run on the basic `https://api.ebay.com/oauth/api_scope` — every keyset has it.
-- Token is valid 2 hours. Cache it (module-level in the Function; survives warm invocations) and re-mint on expiry or 401. Never mint per call — the token endpoint's own limit is 1,000 client-credentials requests/day.
+- Token is valid 2 hours. Save it (the extension's worker restarts all the time) and re-mint on expiry or 401. Never mint per call — the token endpoint's own limit is 1,000 client-credentials requests/day.
 - Sandbox and production tokens/keysets are NOT interchangeable in either direction.
 
-## The two calls the poller makes
+## Looking a listing up
 
 Request headers on both: `Authorization: Bearer <token>` (required), `X-EBAY-C-MARKETPLACE-ID: EBAY_US` (recommended).
 
@@ -64,7 +64,7 @@ Two fully separate environments: separate keysets, separate token endpoints, sep
 
 Key points:
 
-1. **Sandbox is not a smaller eBay — it's empty.** Testing `getItemByLegacyId` there requires registering sandbox test users and having one create an auction listing through the (notoriously flaky) sandbox seller flow. Its only value to us: smoke-testing auth + request plumbing. Parsing/diff logic is tested against committed production-response JSON fixtures (the "poller flavor" fixtures CLAUDE.md already requires).
+1. **Sandbox is not a smaller eBay — it's empty.** Testing `getItemByLegacyId` there requires registering sandbox test users and having one create an auction listing through the (notoriously flaky) sandbox seller flow. Its only value to us: smoke-testing auth + request plumbing. Parsing/diff logic is tested against committed production-response JSON fixtures.
 2. **No EPN application for Browse.** The Buy APIs Requirements page's "production is intended for eBay partners only" language covers the Limited Release Buy APIs (Deal, Feed beta, Offer, Order — checkout/affiliate features). Browse is not Limited Release; the Application Growth Check page confirms the check is required only to *increase* call limits or use *restricted* APIs in production.
 3. **Marketplace Account Deletion compliance is the real production gate.** Before the first production call, every app must either (a) run an HTTPS endpoint that answers eBay's SHA-256 challenge (`sha256(challengeCode + verificationToken + endpoint)`) and 200-acks deletion notifications, or (b) toggle the **"Not persisting eBay data" opt-out** with an exemption reason. Until then the production keyset is not activated. We store listing data, not eBay *user* data (no buyer/seller identities), so the opt-out is the sensible route — revisit if we ever store seller usernames.
 
@@ -97,19 +97,11 @@ From the official getItem sample (fixed-price item) + method docs:
 
 - Ended listings can still be returned for a while — detect via past `itemEndDate` / availability status ("If the item has an EndDate in the past, the listing should not be pulled in" — Buying Integration Guide).
 - Error semantics (API_BROWSE domain):
-  - **11001** "The specified item ID was not found" → removed or long-ended → mark `ended`/`stale`, stop polling.
-  - **11004 / 11008** "item (group) is not available… such as when the listing is being updated by the seller. Wait a few minutes and try again" → transient; skip this cycle, do NOT bump `consecutiveErrorCount`.
+  - **11001** "The specified item ID was not found" → removed or long-ended → mark `ended`, stop checking.
+  - **11004 / 11008** "item (group) is not available… such as when the listing is being updated by the seller. Wait a few minutes and try again" → transient; skip this cycle, don't count it as a failure.
   - **11018** invalid fieldgroups (COMPACT combined with another group) — programming error.
   - **11015** too many ids in `getItems` (`{maxAllowedItemIds}`).
-- An Application token has zero user context → the API can never report whether *we* are the high bidder. `bidStatus` remains content-script-only (existing constraint stands).
-
-## Phase 3 setup checklist
-
-1. Create an eBay Developers Program account (free); grab sandbox + production keysets.
-2. File the Marketplace Account Deletion **opt-out** ("Not persisting eBay data") on the Alerts & Notifications page — this activates the production keyset.
-3. Put the production keyset in Cloud Functions secrets (never in the extension; `host_permissions` stay narrow).
-4. One manual production `getItemByLegacyId` against a live auction → commit the JSON as the first poller-flavor fixture (also resolves the open items below).
-5. Build `functions/src/ebay/client.ts` (token cache + the two wrappers, env-switchable base URL) and `packages/adapters/src/ebay/normalizeApi.ts` (Browse JSON → `ItemData`), fixture-tested.
+- An Application token has zero user context → the API can never report whether *we* are the high bidder. That's why "outbid" means "the price passed the max bid you typed in".
 
 ## Verified against production (2026-12-24)
 

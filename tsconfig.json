@@ -4,7 +4,6 @@
   "references": [
     { "path": "./apps/extension" },
     { "path": "./packages/adapters" },
-    { "path": "./packages/firebase" },
-    { "path": "./functions" }
+    { "path": "./packages/core" }
   ]
 }

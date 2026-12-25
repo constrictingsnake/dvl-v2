@@ -42,7 +42,6 @@ const found = (price: number, endTimeMs = NOW + 48 * HOUR): PollResult => ({
     bidCount: 1,
     endTimeMs,
     ended: false,
-    bidStatus: null,
   },
 });
 const check = (result: PollResult, at = NOW, id = ID) =>

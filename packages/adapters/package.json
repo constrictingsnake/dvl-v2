@@ -14,10 +14,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./sites": "./src/sites.ts",
     "./yahoo/normalize": "./src/yahoo/normalize.ts",
-    "./itemDocId": "./src/itemDocId.ts",
-    "./ebay/identity": "./src/ebay/identity.ts",
     "./ebay/normalizeApi": "./src/ebay/normalizeApi.ts"
   }
 }

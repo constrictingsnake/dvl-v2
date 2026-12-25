@@ -5,7 +5,7 @@ catch a site changing. No eBay pages: we only read its API (`docs/sites.md`).
 
 ## Browse API fixtures (`ebay-api-*.json`)
 
-Real production responses, saved with `node functions/scripts/fetch-fixture.mjs <name> <listing id>`. The script keeps only the fields we parse, so no seller data is stored. `ebay-api-options.json` was cut by hand from 52 variants to 3 (two in stock, one sold out).
+Real production responses, saved with `packages/adapters/scripts/fetch-fixture.mjs`. The script keeps only the fields we parse, so no seller data is stored. `ebay-api-options.json` was cut by hand from 52 variants to 3 (two in stock, one sold out).
 
 ## Yahoo! Japan
 

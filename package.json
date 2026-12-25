@@ -9,12 +9,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "turbo typecheck",
-    "test": "turbo test",
-    "emulators:start": "pnpm --filter @dvl/functions build && firebase emulators:start",
-    "emulators:exec": "firebase emulators:exec",
-    "poller:start": "node functions/scripts/local-poller.mjs start",
-    "poller:stop": "node functions/scripts/local-poller.mjs stop",
-    "poller:status": "node functions/scripts/local-poller.mjs status"
+    "test": "turbo test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -22,7 +17,6 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "firebase-tools": "^15.5.1",
     "globals": "^17.6.0",
     "prettier": "^3.8.3",
     "turbo": "^2.5.4",

@@ -1,55 +1,49 @@
-# dvl-v2
+# Auction Tracker
 
-A browser extension for keeping track of auctions you're watching across multiple sites, all in one dashboard.
+A Chrome extension that keeps the auctions you're watching in one place, with live prices and alerts before they close. Works with eBay and Yahoo! Japan (auctions and flea market).
 
-The problem: if you're bidding on things across eBay, GovDeals, and wherever else, there's no single place to see what you've saved, what the current price is, or what's about to close. You end up with a dozen tabs and you still miss the end of an auction. This fixes that.
+Everything runs and stays in your browser. There's no account and no server.
 
 ## What it does
 
-- Auto-captures auctions you save on a supported site (via per-site content scripts) and drops them into a unified dashboard.
-- Polls saved listings in the background for price, bid count, and end-time changes — independent of whether the browser is open.
-- Pushes notifications for the things that matter: outbid (best-effort), ending soon, and price thresholds.
-- Snipe reminders a configurable number of minutes before a listing closes.
-- Per-item price history and cross-device sync.
+- Saves a listing when you click eBay's watch button, paste a link, or press "Track this page" in the popup. ZenMarket pages for Yahoo! Japan listings work too.
+- Checks prices, bids and end times in the background, more often as an auction gets close to ending.
+- Notifies you when an auction is about to end, a price crosses your line, or the price passes your max bid.
+- Charts each item's price history.
+- Exports everything to a file, and imports it again.
 
-You can also add an eBay listing manually by pasting its URL.
+## Install
 
-## How it's built
-
-- **Extension** — WXT (TypeScript + Vite + React), Tailwind for the UI, Zustand for state.
-- **Backend** — Firebase: Firestore as the source of truth, Auth (Google OAuth) for the tracker account, Cloud Functions + Scheduler for polling, FCM for push.
-- **Listing data** — eBay's official Browse API (no scraping). Scrape-only sites like GovDeals go through cheerio server-side.
-
-The dashboard is a real-time Firestore listener, so any change — a background poll, a new save, another device — repaints the UI immediately.
-
-A few things worth knowing up front:
-- We never store auction-site credentials. The extension reads listings through your existing browser session; the poller only ever fetches public URLs that were already captured.
-- OAuth is for the tracker account only. Auction sites are never authenticated by the app.
-- Outbid detection is best-effort — no public page or API can tell you whether *you're* the high bidder, only a logged-in page can, so we treat it as "possibly outbid since your last visit" rather than gospel.
-
-## Status
-
-Early. eBay capture works end-to-end (save → dashboard → live updates); background polling and notifications are the next milestones. GovDeals and two more sites come after the eBay slice is proven.
-
-See `CLAUDE.md` for the full architecture, schema, and phase plan.
-
-## Layout
+You need [Node 22](https://nodejs.org) and [pnpm](https://pnpm.io).
 
 ```
-apps/extension    the WXT extension (content scripts, service worker, popup, dashboard)
-packages/adapters shared per-site selectors + normalizers
-packages/firebase  Firebase client init + shared types
-functions          Cloud Functions (poller, notification triggers)
-firestore.rules    security rules
+pnpm install
+pnpm build
 ```
+
+Then open `chrome://extensions`, turn on Developer mode, click "Load unpacked" and pick `apps/extension/.output-local/chrome-mv3`.
+
+After updating the code, run both commands again and press the extension's reload button.
+
+### eBay keys
+
+Yahoo! Japan works right away. eBay only shares listing data with people who have their own free developer keys, so each person needs their own. Open the dashboard, go to Settings, and follow the steps there. The keys stay in your browser and are left out of backups.
+
+## Good to know
+
+- It only checks while Chrome is open. Anything overdue is checked when Chrome starts again.
+- Removing the extension deletes your items, so export a backup first.
+- "Outbid" means the price passed the max bid you typed in. No site tells us who the high bidder is.
+- Nothing syncs between computers.
 
 ## Development
 
 ```
-pnpm install
-pnpm dev              # build + launch a hot-reloading dev extension
-pnpm emulators:start  # local Firebase (Auth + Firestore)
+pnpm dev        # opens a browser that reloads on changes
 pnpm test
+pnpm typecheck
+pnpm lint
+pnpm format
 ```
 
-Note: Google OAuth is blocked in the automation-flagged dev browser — smoke-test sign-in with "Load unpacked" in a normal Chrome instead.
+`apps/extension` is the extension, `packages/core` decides what to check and when, and `packages/adapters` reads each site. See `CLAUDE.md` for how it fits together, and `docs/sites.md` for what each site allows.

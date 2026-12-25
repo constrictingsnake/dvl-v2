@@ -31,7 +31,7 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 ## ShopGoodwill
 
 - [Terms of use](https://shopgoodwill.com/about/terms-of-use) prohibit, without authorization, "any robot, spider, crawler, scraper, script, browser extension, offline reader or other automated means" to access the service or extract data, developing third-party apps that interact with it, and ignoring `robots.txt`.
-- That covers the poller and our content script, so we do neither. Its site does use a JSON endpoint; we have not called it and shouldn't.
+- That covers both fetching its pages and reading them in the browser, so we do neither. Its site does use a JSON endpoint; we have not called it and shouldn't.
 
 ## GovDeals
 

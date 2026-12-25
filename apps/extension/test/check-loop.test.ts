@@ -59,7 +59,6 @@ const live = (site: Site, listing: string, price = 1500, end = NOW + 48 * HOUR):
     bidCount: 1,
     endTimeMs: end,
     ended: false,
-    bidStatus: null,
   },
 });
 

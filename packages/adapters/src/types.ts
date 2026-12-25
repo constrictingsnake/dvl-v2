@@ -17,5 +17,4 @@ export interface ItemData {
   bidCount: number | null; // null when it isn't an auction
   endTimeMs: number | null; // null if no end
   ended: boolean;
-  bidStatus: null; // only the Firebase version stores this; goes away with it
 }
