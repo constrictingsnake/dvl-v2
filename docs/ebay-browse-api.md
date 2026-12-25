@@ -73,7 +73,7 @@ Key points:
 - Browse API default: **5,000 calls/day** (per app; all methods except `getItems`), no approval needed. `getItems` has a separate 5,000/day.
 - Token minting: 1,000 client-credentials requests/day.
 - Higher limits: free Application Growth Check (working app, API License Agreement compliance, OWASP/UTF-8/latest-versions hygiene).
-- Budget math vs our constants (`functions/src/limits.ts`): an auction in its final hour at 1-min polls costs ~60 calls; a distant item at hourly costs 24/day. `MAX_ITEMS_PER_USER = 200` → the default quota comfortably covers MVP-scale usage; the adaptive scheduler + circuit breaker must treat 5,000/day as the hard ceiling.
+- Budget math vs our constants (`functions/src/limits.ts`): an auction in its final hour at 1-min polls costs ~60 calls; a distant item at hourly costs 24/day. `MAX_ITEMS_PER_USER = 200` → **one user at the cap uses 4,800 calls/day on hourly polling alone**, so per-item polling doesn't scale past a single heavy user. The poller batches through `getItems` (see the Phase 3 plan in `CLAUDE.md`) and must treat 5,000/day as the hard ceiling.
 - **API License Agreement constraint:** no deriving aggregate eBay statistics (average selling prices, category GMV, activity rates). Per-item price history for a user's own tracked items falls under the "specific to the logged-in user" carve-out — never build cross-user analytics on polled data.
 
 ## Response → `ItemData` mapping
