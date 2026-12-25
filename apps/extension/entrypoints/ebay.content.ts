@@ -20,7 +20,8 @@ export default defineContentScript({
         if (now - lastSave < SAVE_DEBOUNCE_MS) return;
         lastSave = now;
         void sendCapture(location.href).then((res) => {
-          if (!res.ok) console.warn('[auction tracker] not saved:', res.error);
+          const problem = !res.ok ? res.error : res.outcome === 'full' ? 'the list is full' : null;
+          if (problem) console.warn('[auction tracker] not saved:', problem);
         });
       },
       true,

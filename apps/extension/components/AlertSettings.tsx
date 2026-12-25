@@ -1,12 +1,9 @@
 import { useState } from 'react';
-import type { Item, WithId } from '@dvl/firebase';
-import {
-  parseMoneyInput,
-  REMINDER_OPTIONS,
-  saveAlertSettings,
-  thresholdDirection,
-  toMoneyInput,
-} from '@/lib/alert-settings';
+import type { Item } from '@dvl/core';
+import { saveAlertSettings } from '@/lib/actions';
+import { parseMoneyInput, toMoneyInput } from '@/lib/formatMoney';
+import { REMINDER_OPTIONS } from '@/lib/settings';
+import { thresholdDirection } from '@/lib/tracking';
 
 const labelCls = 'font-mono text-[9px] uppercase tracking-wider text-neutral-500';
 const fieldCls =
@@ -14,18 +11,10 @@ const fieldCls =
   'text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-neutral-900';
 
 /** Per-item alert settings, opened inline on the card. Saving is explicit. */
-export function AlertSettings({
-  uid,
-  item,
-  onDone,
-}: {
-  uid: string;
-  item: WithId<Item>;
-  onDone: () => void;
-}) {
-  const [reminder, setReminder] = useState(String(item.notify?.minutesBefore ?? ''));
+export function AlertSettings({ item, onDone }: { item: Item; onDone: () => void }) {
+  const [reminder, setReminder] = useState(String(item.notify.minutesBefore ?? ''));
   const [threshold, setThreshold] = useState(
-    toMoneyInput(item.notify?.priceThreshold, item.currency),
+    toMoneyInput(item.notify.priceThreshold, item.currency),
   );
   const [maxBid, setMaxBid] = useState(toMoneyInput(item.maxBid, item.currency));
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +32,7 @@ export function AlertSettings({
     setBusy(true);
     setError(null);
     try {
-      await saveAlertSettings(uid, item, {
+      await saveAlertSettings(item.id, {
         minutesBefore: reminder === '' ? null : Number(reminder),
         priceThreshold,
         maxBid: bid,

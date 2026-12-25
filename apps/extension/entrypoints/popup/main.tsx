@@ -7,8 +7,6 @@ import '../../assets/tailwind.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <AuthGate>
-      <App />
-    </AuthGate>
+    <App />
   </React.StrictMode>,
 );

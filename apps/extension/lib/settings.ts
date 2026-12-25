@@ -1,6 +1,8 @@
 import type { EbayToken } from '@dvl/core';
 import { announce, change, getDb, watch } from './db';
 
+export const REMINDER_OPTIONS = [5, 10, 15, 30, 60] as const;
+
 const REMINDER = 'defaultReminder';
 const FIRST_REMINDER = 10;
 

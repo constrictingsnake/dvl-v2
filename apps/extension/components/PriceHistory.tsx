@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { fetchHistory, type PricePoint } from '@/lib/history';
+import type { PricePoint } from '@dvl/core';
+import { readHistory } from '@/lib/tracking';
 import { formatMoney } from '@/lib/formatMoney';
 
 const INK = '#171717'; // neutral-900
@@ -13,20 +14,20 @@ const dayAndHour = (at: number) =>
   new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric' });
 
 /** Price over time. Default export so the card can load it (and Recharts) on demand. */
-export default function PriceHistory(props: { uid: string; itemId: string; currency: string }) {
-  const { uid, itemId } = props;
+export default function PriceHistory(props: { itemId: string; currency: string }) {
+  const { itemId } = props;
   const [loaded, setLoaded] = useState<{ points: PricePoint[]; now: number } | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    fetchHistory(uid, itemId)
+    readHistory(itemId)
       .then((points) => alive && setLoaded({ points, now: Date.now() }))
       .catch(() => alive && setError(true));
     return () => {
       alive = false;
     };
-  }, [uid, itemId]);
+  }, [itemId]);
 
   return (
     <div className="mt-4 border-t border-neutral-900 pt-4 font-mono text-[10px] uppercase tracking-wider text-neutral-500">
@@ -48,8 +49,8 @@ export function PriceChart(props: { points: PricePoint[]; currency: string; now:
   const last = points[points.length - 1];
   // A price holds until the next change, so carry the last one up to now. That
   // also gives a single recorded price a line to draw.
-  const data = now > last.at ? [...points, { ...last, at: now }] : points;
-  const days = (now - points[0].at) / (24 * 60 * 60_000);
+  const data = now > last.recordedAt ? [...points, { ...last, recordedAt: now }] : points;
+  const days = (now - points[0].recordedAt) / (24 * 60 * 60_000);
   const label = days < 1 ? time : days < 5 ? dayAndHour : day;
 
   return (
@@ -61,7 +62,7 @@ export function PriceChart(props: { points: PricePoint[]; currency: string; now:
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 6, right: 28, bottom: 0, left: 0 }}>
           <XAxis
-            dataKey="at"
+            dataKey="recordedAt"
             type="number"
             scale="time"
             domain={['dataMin', 'dataMax']}
@@ -93,7 +94,7 @@ export function PriceChart(props: { points: PricePoint[]; currency: string; now:
                 <div className="border border-neutral-900 bg-white px-2 py-1 font-mono text-[10px] text-neutral-900">
                   <div>{formatMoney(point.price, currency)}</div>
                   <div className="text-neutral-500">
-                    {day(point.at)} {time(point.at)}
+                    {day(point.recordedAt)} {time(point.recordedAt)}
                     {point.bidCount != null && ` · ${point.bidCount} bids`}
                   </div>
                 </div>

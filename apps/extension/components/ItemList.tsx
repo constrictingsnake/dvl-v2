@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { selectVisibleItems, useAppStore } from '@/store/useAppStore';
-import { removeItem } from '@/lib/items';
+import { removeItem } from '@/lib/tracking';
 import { ItemCard } from '@/components/ItemCard';
 
 export function ItemList() {
@@ -12,7 +12,7 @@ export function ItemList() {
   // array while its contents are unchanged.
   const items = useAppStore(useShallow(selectVisibleItems));
   const totalItems = useAppStore((s) => s.items.length);
-  const uid = useAppStore((s) => s.user?.uid);
+  const error = useAppStore((s) => s.error);
 
   // Repaint each minute so "5m left" and "5m ago" keep moving between updates.
   const [, tick] = useState(0);
@@ -23,6 +23,12 @@ export function ItemList() {
 
   if (status === 'loading')
     return <p className="font-mono text-xs uppercase tracking-wider text-neutral-400">Loading…</p>;
+  if (status === 'error')
+    return (
+      <p className="font-mono text-xs uppercase tracking-wider text-neutral-900">
+        Could not open your saved items: {error}
+      </p>
+    );
   if (items.length === 0)
     return (
       <p className="font-mono text-xs uppercase tracking-wider text-neutral-400">
@@ -35,13 +41,7 @@ export function ItemList() {
   return (
     <div className="grid grid-cols-2 gap-4">
       {items.map((item, i) => (
-        <ItemCard
-          key={item.id}
-          item={item}
-          uid={uid}
-          index={i + 1}
-          onRemove={(id) => uid && removeItem(uid, id)}
-        />
+        <ItemCard key={item.id} item={item} index={i + 1} onRemove={(id) => void removeItem(id)} />
       ))}
     </div>
   );

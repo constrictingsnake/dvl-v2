@@ -1,9 +1,8 @@
 import { create } from 'zustand';
-import type { AuthUser, WithId, Item, ItemStatus } from '@dvl/firebase';
+import type { Item, ItemStatus } from '@dvl/core';
 
-// Shared app store (Zustand) — the single source of truth the popup and the
-// dashboard both read from: the signed-in user, the live Firestore item list, and
-// the dashboard's view state (search/sort/filter/group).
+// What the popup and dashboard show: the saved items, and how the list is sorted
+// and filtered.
 
 /** How the dashboard list is ordered. */
 export type SortKey = 'endTime' | 'price' | 'createdAt';
@@ -15,11 +14,8 @@ export type StatusFilter = ItemStatus | 'all';
 export type AppStatus = 'loading' | 'ready' | 'error';
 
 interface AppState {
-  // --- auth ---
-  user: AuthUser | null;
-
   // --- items ---
-  items: WithId<Item>[];
+  items: Item[];
 
   // --- ui slice ---
   status: AppStatus;
@@ -27,54 +23,44 @@ interface AppState {
   search: string;
   sort: SortKey;
   statusFilter: StatusFilter;
-  group: string | null; // active watchlist group; null = show all
 
   // --- actions ---
-  setUser: (user: AuthUser | null) => void;
-  setItems: (items: WithId<Item>[]) => void;
-  setStatus: (status: AppStatus) => void;
-  setError: (error: string | null) => void;
+  setItems: (items: Item[]) => void;
+  setError: (error: string) => void;
   setSearch: (search: string) => void;
   setSort: (sort: SortKey) => void;
   setStatusFilter: (filter: StatusFilter) => void;
-  setGroup: (group: string | null) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
   // --- initial state ---
-  user: null,
   items: [],
   status: 'loading',
   error: null,
   search: '',
   sort: 'endTime',
   statusFilter: 'all',
-  group: null,
 
   // --- actions ---
-  setUser: (user) => set({ user }),
-  setItems: (items) => set({ items }),
-  setStatus: (status) => set({ status }),
-  setError: (error) => set({ error, status: error ? 'error' : 'ready' }),
+  setItems: (items) => set({ items, status: 'ready', error: null }),
+  setError: (error) => set({ error, status: 'error' }),
   setSearch: (search) => set({ search }),
   setSort: (sort) => set({ sort }),
   setStatusFilter: (statusFilter) => set({ statusFilter }),
-  setGroup: (group) => set({ group }),
 }));
 
 /**
- * Derived list for the dashboard: filter (search → statusFilter → group), then
+ * Derived list for the dashboard: filter (search, then status), then
  * sort a COPY (mutating state.items breaks Zustand equality / React renders).
  * Null endTime (BIN/GTC) and null prices sort last; createdAt is newest-first.
- * Call as `useAppStore(selectVisibleItems)`.
+ * Call as `useAppStore(useShallow(selectVisibleItems))`: it returns a new array every time.
  */
-export function selectVisibleItems(state: AppState): WithId<Item>[] {
+export function selectVisibleItems(state: AppState): Item[] {
   const query = state.search.trim().toLowerCase();
 
   const filtered = state.items.filter((item) => {
     if (query && !(item.title ?? '').toLowerCase().includes(query)) return false;
     if (state.statusFilter !== 'all' && item.status !== state.statusFilter) return false;
-    if (state.group !== null && item.group !== state.group) return false;
     return true;
   });
 
@@ -88,12 +74,11 @@ export function selectVisibleItems(state: AppState): WithId<Item>[] {
   return [...filtered].sort((a, b) => {
     switch (state.sort) {
       case 'endTime':
-        return asc(a.endTime?.toMillis() ?? null, b.endTime?.toMillis() ?? null);
+        return asc(a.endTime, b.endTime);
       case 'createdAt':
-        // newest first; a just-written item's serverTimestamp is briefly null
-        return (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0);
+        return b.createdAt - a.createdAt;
       case 'price':
-        return asc(a.currentPrice ?? null, b.currentPrice ?? null);
+        return asc(a.currentPrice, b.currentPrice);
     }
   });
 }

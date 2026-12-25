@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
-import {
-  REMINDER_OPTIONS,
-  saveDefaultReminder,
-  subscribeToDefaultReminder,
-} from '@/lib/alert-settings';
+import { REMINDER_OPTIONS, saveDefaultReminder, subscribeToDefaultReminder } from '@/lib/settings';
 import { useAppStore } from '@/store/useAppStore';
 import type { SortKey, StatusFilter } from '@/store/useAppStore';
-import type { ItemStatus } from '@dvl/firebase';
+import type { ItemStatus } from '@dvl/core';
 
 const STATUSES: ItemStatus[] = ['pending', 'active', 'ended', 'stale', 'error'];
 
@@ -21,17 +17,9 @@ export function DashboardToolbar() {
   const setSort = useAppStore((s) => s.setSort);
   const statusFilter = useAppStore((s) => s.statusFilter);
   const setStatusFilter = useAppStore((s) => s.setStatusFilter);
-  const group = useAppStore((s) => s.group);
-  const setGroup = useAppStore((s) => s.setGroup);
-  const items = useAppStore((s) => s.items);
-  const uid = useAppStore((s) => s.user?.uid);
   const [reminder, setReminder] = useState<number | null>(null);
 
-  useEffect(() => (uid ? subscribeToDefaultReminder(uid, setReminder) : undefined), [uid]);
-
-  // Distinct non-null groups from the live items; the picker stays hidden until
-  // something writes a `group` (nothing does yet — forward-wiring, not dead code).
-  const groups = [...new Set(items.map((i) => i.group).filter((g): g is string => g != null))];
+  useEffect(() => subscribeToDefaultReminder(setReminder), []);
 
   return (
     <div className="flex items-center gap-4">
@@ -66,38 +54,21 @@ export function DashboardToolbar() {
         ))}
       </select>
 
-      {groups.length > 0 && (
-        <select
-          className={selectCls}
-          value={group ?? ''}
-          onChange={(e) => setGroup(e.target.value || null)}
-        >
-          <option value="">ALL GROUPS</option>
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g.toUpperCase()}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {uid && (
-        <select
-          className={selectCls}
-          title="Reminder for newly added items"
-          value={reminder ?? ''}
-          onChange={(e) =>
-            void saveDefaultReminder(uid, e.target.value === '' ? null : Number(e.target.value))
-          }
-        >
-          <option value="">NEW ITEMS · NO REMINDER</option>
-          {REMINDER_OPTIONS.map((m) => (
-            <option key={m} value={m}>
-              NEW ITEMS · REMIND {m} MIN BEFORE
-            </option>
-          ))}
-        </select>
-      )}
+      <select
+        className={selectCls}
+        title="Reminder for newly added items"
+        value={reminder ?? ''}
+        onChange={(e) =>
+          void saveDefaultReminder(e.target.value === '' ? null : Number(e.target.value))
+        }
+      >
+        <option value="">NEW ITEMS · NO REMINDER</option>
+        {REMINDER_OPTIONS.map((m) => (
+          <option key={m} value={m}>
+            NEW ITEMS · REMIND {m} MIN BEFORE
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

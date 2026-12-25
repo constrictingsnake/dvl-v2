@@ -1,24 +1,18 @@
 import { useState } from 'react';
-import { useAppStore } from '@/store/useAppStore';
-import { createPendingItem } from '@/lib/items';
+import { trackLink } from '@/lib/actions';
 
-// Manual add: paste a listing URL -> a `pending` item. createPendingItem throws on
-// a link we don't support / over cap; we surface the message
-// inline. No success toast — the onSnapshot listener paints the new card. The
-// submit button is the view's single hot-pink `brand` accent (design language).
+/** Paste a link to track it. No success message: the new card appears by itself. */
 export function AddItemForm() {
-  const uid = useAppStore((s) => s.user?.uid);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!uid) return;
     setBusy(true);
     setError(null);
     try {
-      await createPendingItem(uid, url);
+      await trackLink(url);
       setUrl('');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

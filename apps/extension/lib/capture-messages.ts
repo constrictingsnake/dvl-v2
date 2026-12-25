@@ -1,5 +1,4 @@
-// What the eBay content script sends the background worker (like
-// lib/auth-messages.ts). Only the page's address: the worker decides the rest.
+// What the eBay content script sends the background worker. Only the page's address: the worker decides the rest.
 import type { AddOutcome } from './tracking';
 
 export interface CaptureMessage {

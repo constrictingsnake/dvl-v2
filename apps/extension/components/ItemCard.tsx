@@ -1,18 +1,13 @@
 import { lazy, Suspense, useState } from 'react';
-import type { WithId, Item } from '@dvl/firebase';
+import type { Item } from '@dvl/core';
 import { AlertSettings } from '@/components/AlertSettings';
 import { formatMoney } from '@/lib/formatMoney';
 import { formatAgo, formatEndTime, isEndingSoon } from '@/lib/formatTime';
-import { itemProblem, lastUpdated } from '@/lib/itemHealth';
-import { retryItem } from '@/lib/items';
+import { itemProblem } from '@/lib/itemHealth';
+import { retryItem } from '@/lib/actions';
 
 // Recharts is heavy, so it loads the first time someone opens a chart.
 const PriceHistory = lazy(() => import('@/components/PriceHistory'));
-
-// One tracked auction, rendered as a card. Reads a single item; the remove
-// control calls back up to the list (which owns the removeItem write). Follows
-// the brutalist design language (see CLAUDE.md): hard 1px border, numbered lot
-// swatch, monospace data columns, pink-invert end badge when ending soon.
 
 const SITE_NAMES: Partial<Record<Item['site'], string>> = {
   yahoo: 'Yahoo! Auctions',
@@ -20,20 +15,18 @@ const SITE_NAMES: Partial<Record<Item['site'], string>> = {
 };
 
 interface ItemCardProps {
-  item: WithId<Item>;
-  uid?: string;
+  item: Item;
   onRemove: (itemId: string) => void;
   /** 1-based position in the visible list — renders as the "01" lot number on the swatch. */
   index?: number;
 }
 
-export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
+export function ItemCard({ item, onRemove, index }: ItemCardProps) {
   const endingSoon = isEndingSoon(item.endTime);
   const problem = itemProblem(item);
-  const updated = lastUpdated(item);
   const [open, setOpen] = useState<'alerts' | 'history' | null>(null);
   const toggle = (panel: 'alerts' | 'history') => setOpen(open === panel ? null : panel);
-  const alertCount = [item.notify?.minutesBefore, item.notify?.priceThreshold, item.maxBid].filter(
+  const alertCount = [item.notify.minutesBefore, item.notify.priceThreshold, item.maxBid].filter(
     (setting) => setting != null,
   ).length;
 
@@ -68,7 +61,6 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
         <div className="mt-1.5 flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-neutral-500">
           <span>{SITE_NAMES[item.site] ?? item.site}</span>
           {item.status !== 'active' && <span>· {item.status}</span>}
-          {item.bidStatus !== 'unknown' && <span>· {item.bidStatus}</span>}
         </div>
 
         <div className="mt-3 flex items-center justify-between">
@@ -91,14 +83,14 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
           </span>
         </div>
 
-        {(problem || updated) && (
+        {(problem || item.lastReadAt !== null) && (
           <div className="mt-2 font-mono text-[9px] uppercase tracking-wider text-neutral-400">
             {problem && (
               <div className="mb-1 flex items-baseline justify-between gap-2 text-neutral-900">
                 <span>{problem.text}</span>
-                {uid && problem.canRetry && (
+                {problem.canRetry && (
                   <button
-                    onClick={() => void retryItem(uid, item.id)}
+                    onClick={() => void retryItem(item.id)}
                     className="flex-none uppercase tracking-wider underline underline-offset-4 hover:text-neutral-500"
                   >
                     Retry
@@ -106,31 +98,27 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
                 )}
               </div>
             )}
-            {updated && `Updated ${formatAgo(updated)}`}
+            {item.lastReadAt !== null && `Updated ${formatAgo(item.lastReadAt)}`}
           </div>
         )}
 
-        {uid && (
-          <>
-            <div className="mt-3 flex gap-4">
-              {item.status !== 'ended' && (
-                <PanelToggle active={open === 'alerts'} onClick={() => toggle('alerts')}>
-                  Alerts{alertCount > 0 && ` · ${alertCount} on`}
-                </PanelToggle>
-              )}
-              <PanelToggle active={open === 'history'} onClick={() => toggle('history')}>
-                History
-              </PanelToggle>
-            </div>
-            {open === 'alerts' && item.status !== 'ended' && (
-              <AlertSettings uid={uid} item={item} onDone={() => setOpen(null)} />
-            )}
-            {open === 'history' && (
-              <Suspense fallback={null}>
-                <PriceHistory uid={uid} itemId={item.id} currency={item.currency} />
-              </Suspense>
-            )}
-          </>
+        <div className="mt-3 flex gap-4">
+          {item.status !== 'ended' && (
+            <PanelToggle active={open === 'alerts'} onClick={() => toggle('alerts')}>
+              Alerts{alertCount > 0 && ` · ${alertCount} on`}
+            </PanelToggle>
+          )}
+          <PanelToggle active={open === 'history'} onClick={() => toggle('history')}>
+            History
+          </PanelToggle>
+        </div>
+        {open === 'alerts' && item.status !== 'ended' && (
+          <AlertSettings item={item} onDone={() => setOpen(null)} />
+        )}
+        {open === 'history' && (
+          <Suspense fallback={null}>
+            <PriceHistory itemId={item.id} currency={item.currency} />
+          </Suspense>
         )}
       </div>
     </div>

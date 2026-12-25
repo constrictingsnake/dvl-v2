@@ -50,18 +50,12 @@ importers:
       '@dvl/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@dvl/firebase':
-        specifier: workspace:*
-        version: link:../../packages/firebase
       '@fontsource-variable/bodoni-moda':
         specifier: ^5.2.7
         version: 5.2.7
       '@fontsource-variable/inter':
         specifier: ^5.2.8
         version: 5.2.8
-      firebase:
-        specifier: ^12.14.0
-        version: 12.14.0
       idb:
         specifier: ^8.0.4
         version: 8.0.4

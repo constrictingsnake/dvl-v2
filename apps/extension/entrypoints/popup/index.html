@@ -6,11 +6,8 @@
     <title>Auction Tracker</title>
     <meta name="manifest.type" content="browser_action" />
     <!--
-      Fixed width up front, before Tailwind/React load. Chrome auto-sizes the
-      popup window to the document's first paint and does not reliably resize
-      it afterward — without this, the brief AuthGate "Loading…" flash (much
-      narrower than the real 288px = w-72 content) locks the window small, and
-      the real content renders squeezed/wrapped inside it once auth resolves.
+      Chrome sizes the popup to its first paint and doesn't reliably resize it, so
+      the width is fixed before React loads.
     -->
     <style>
       html,
