@@ -5,7 +5,7 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 | Site | Mode | Why |
 |---|---|---|
 | eBay | Polled | Official Browse API (`docs/ebay-browse-api.md`) |
-| Yahoo! Japan | Undecided, waiting on the user | Works technically; no explicit scraping ban found, but one clause is unclear |
+| Yahoo! Japan | Polled, slowly | No explicit scraping ban found, but one clause is unclear; the user accepted that on 2026-12-24 |
 | ShopGoodwill | No automated access; manual entry only | Terms ban scripts **and browser extensions** without permission |
 | GovDeals | Visit-only, pending its terms | Refuses background requests; terms not read yet |
 
@@ -15,6 +15,10 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 - `robots.txt` doesn't disallow `/jp/auction/` listing pages and gives no crawl delay. It does disallow `/jp/show/`, `/user/`, watchlists and most filtered searches; we use none of those.
 - [LY common terms](https://www.lycorp.co.jp/ja/company/terms/) §15(5) ban improperly operating the service with bots, cheat tools or other technical means. They don't mention scraping by name.
 - [Auction guidelines](https://auctions.yahoo.co.jp/special/html/guidelines_pc.html) ban collecting other users' posted content (text and photos included) beyond what a transaction needs. Whether low-volume tracking of items you may bid on falls inside that is unclear. The detailed rules (ガイドライン細則) still need reading.
+
+- The flea market (`paypayfleamarket.yahoo.co.jp/item/<id>`) also loads without login, and its `robots.txt` allows item pages. Auctions appear there under their auction id; its own listings have ids like `z755382954`, which the auction site answers with 404.
+- A missing listing is a 404 on both. Shops add tax: use `taxinPrice` / `taxinBidorbuy` when present. A fixed price is listed as `bidorbuy` equal to `initPrice`.
+- `closed` (auctions) and `SOLD` (flea market) as ended statuses are assumed, not yet seen. Any other status counts as an error, never as ended.
 
 ## ShopGoodwill
 
@@ -28,4 +32,4 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 ## Yahoo! Japan proxies (Buyee, ZenMarket, …)
 
 - Both refuse scripted requests (403), so nothing is ever fetched from them.
-- The plan is to use only the Yahoo listing id in the address of the page you have open, and get the data from Yahoo. URL shapes still need confirming from real links.
+- The plan is to use only the Yahoo listing id in the address of the page you have open, and get the data from Yahoo. ZenMarket's `product.aspx?shop=jdirectitemsflea&itemCode=<id>` is confirmed from a real link; `auction.aspx?itemCode=<id>` is from memory. Buyee isn't supported yet (no real link to check against).

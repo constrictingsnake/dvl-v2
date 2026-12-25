@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '@dvl/firebase/types';
 import type { EbayApiItem } from '@dvl/adapters/ebay/normalizeApi';
-import { EbayRunError, type EbayClient, type ListingResult } from '../src/ebay/client';
+import { ebaySource, EbayRunError, type EbayClient, type ListingResult } from '../src/ebay/client';
 import { CIRCUIT_BREAKER, DAILY_CALL_BUDGET, RUN_LEASE_SECONDS } from '../src/limits';
 import { runPoll } from '../src/poll/run';
+import { RunError, type ListingSource } from '../src/poll/source';
 import { stateRef } from '../src/poll/state';
 import { emulatorDb } from './emulator';
-import { HOUR, item, MINUTE, NOW, pending, ts } from './fixtures';
+import { HOUR, item, listing, MINUTE, NOW, pending, ts } from './fixtures';
 
 const { db, clear, close } = emulatorDb('demo-fn-run');
 beforeEach(clear);
@@ -19,7 +20,7 @@ const ref = (id = ID, uid = 'alice') => db.doc(`users/${uid}/items/ebay-${id}`);
 const read = async (r = ref()) => (await r.get()).data() as Item;
 const history = async (r = ref()) =>
   (await r.collection('history').get()).docs.map((d) => d.data());
-const state = async () => (await stateRef(db).get()).data();
+const state = async () => (await stateRef(db, 'ebay').get()).data();
 
 const live = (id: string, price = '10.00'): EbayApiItem => ({
   itemId: `v1|${id}|0`,
@@ -41,7 +42,9 @@ function fakeEbay(
   const getListing = vi.fn(async (id: string) => ({ result: await answer(id), calls: 1 }));
   return { getListing } satisfies EbayClient;
 }
-const run = (ebay: EbayClient, at = NOW) => runPoll({ db, ebay, now: () => at });
+const poll = async (ebay: EbayClient, now: () => number) =>
+  (await runPoll({ db, sources: { ebay: ebaySource(ebay) }, now })).ebay!;
+const run = (ebay: EbayClient, at = NOW) => poll(ebay, () => at);
 
 /** n due items for alice, each a different listing. */
 async function seed(n: number, overrides: Partial<Item> = {}) {
@@ -119,7 +122,7 @@ describe('writes', () => {
         item: { ...live(id, '15.00'), itemEndDate: new Date(end).toISOString() },
       };
     });
-    await runPoll({ db, ebay, now: () => clock });
+    await poll(ebay, () => clock);
     const saved = await read();
     expect(saved.status).toBe('active');
     expect(saved.nextPollAt!.toMillis()).toBeLessThan(clock); // still due: gets the real final price
@@ -259,7 +262,7 @@ describe('limits', () => {
 
   it('a crashed run blocks others until its lease expires, then counts as a failure', async () => {
     await ref().set(item());
-    await stateRef(db).set({
+    await stateRef(db, 'ebay').set({
       leaseId: 'dead',
       leaseUntil: ts(NOW + RUN_LEASE_SECONDS * 1000),
       consecutiveFailures: CIRCUIT_BREAKER.consecutiveFailureThreshold - 1,
@@ -272,7 +275,7 @@ describe('limits', () => {
   it('stops at the daily budget and starts again the next day', async () => {
     await ref().set(item());
     await run(fakeEbay());
-    await stateRef(db).update({ callsToday: DAILY_CALL_BUDGET });
+    await stateRef(db, 'ebay').update({ callsToday: DAILY_CALL_BUDGET });
     const ebay = fakeEbay();
     expect((await run(ebay, NOW + 7 * HOUR)).outcome).toBe('over_budget');
     expect(ebay.getListing).not.toHaveBeenCalled();
@@ -293,10 +296,91 @@ describe('limits', () => {
     await ref(legacy(1)).set(item());
     await ref(legacy(2)).set(item({ url: url(legacy(2)), endTime: ts(NOW + 5 * MINUTE) }));
     await run(fakeEbay(), NOW - 2 * HOUR); // nothing due yet: no state written
-    await stateRef(db).set({ callDay: '2027-01-10', callsToday: DAILY_CALL_BUDGET - 1 });
+    await stateRef(db, 'ebay').set({ callDay: '2027-01-10', callsToday: DAILY_CALL_BUDGET - 1 });
     const ebay = fakeEbay();
     expect(await run(ebay)).toMatchObject({ calls: 1 });
     expect(ebay.getListing).toHaveBeenCalledExactlyOnceWith(legacy(2));
     expect(await read()).toMatchObject({ currentPrice: 1000, nextPollAt: ts(NOW + HOUR) });
+  });
+});
+
+describe('several sites', () => {
+  const yahooUrl = (id: string) => `https://auctions.yahoo.co.jp/jp/auction/${id}`;
+  const yahooRef = (id: string) => db.doc(`users/alice/items/yahoo-${id}`);
+  const addYahoo = (id: string) => yahooRef(id).set(item({ site: 'yahoo', url: yahooUrl(id) }));
+  const yahoo = (): ListingSource => ({
+    getListing: async (id) => ({
+      result: { kind: 'ok', data: { ...listing, site: 'yahoo', url: yahooUrl(id) } },
+      calls: 1,
+    }),
+  });
+
+  it('one site refusing us does not stop another', async () => {
+    await ref().set(item());
+    await addYahoo('1256797253');
+    const blocked: ListingSource = {
+      getListing: () => Promise.reject(new RunError('Yahoo refused the request: HTTP 403')),
+    };
+    const sources = { ebay: ebaySource(fakeEbay()), yahoo: blocked };
+    const runs = CIRCUIT_BREAKER.consecutiveFailureThreshold;
+    let last;
+    for (let i = 0; i <= runs; i++) {
+      await ref().update({ nextPollAt: ts(NOW) });
+      const at = NOW + i * MINUTE;
+      last = await runPoll({ db, sources, now: () => at, sleep: async () => {} });
+      expect(last.ebay).toMatchObject({ outcome: 'ok', written: 1 });
+    }
+    expect(last?.yahoo?.outcome).toBe('tripped');
+    expect((await read(yahooRef('1256797253'))).consecutiveErrorCount).toBe(0);
+  });
+
+  it('spaces requests out, across runs too, and leaves the rest due', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => String(1256797200 + i));
+    await Promise.all(ids.map(addYahoo));
+    let clock = NOW;
+    const asked: number[] = [];
+    const source: ListingSource = {
+      getListing: (id, askedAt) => {
+        asked.push(askedAt);
+        return yahoo().getListing(id, askedAt);
+      },
+    };
+    const deps = {
+      db,
+      sources: { yahoo: source },
+      now: () => clock,
+      sleep: async (ms: number) => void (clock += ms),
+    };
+    const first = (await runPoll(deps)).yahoo!;
+    expect(first.written).toBe(15); // 75 s at one per 5 s
+    expect((await runPoll(deps)).yahoo).toMatchObject({ due: 5, written: 5 });
+    const gaps = asked.slice(1).map((at, i) => at - asked[i]);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5_000);
+  });
+
+  it('never mixes up the same number on two sites', async () => {
+    await yahooRef('x').set(item({ site: 'yahoo', url: url(ID) })); // an eBay link
+    const source = yahoo();
+    const spy = vi.spyOn(source, 'getListing');
+    await runPoll({ db, sources: { yahoo: source }, now: () => NOW, sleep: async () => {} });
+    expect(spy).not.toHaveBeenCalled();
+    expect(await read(yahooRef('x'))).toMatchObject({ status: 'error', nextPollAt: null });
+  });
+
+  it('reminds and ends a visit-only item without fetching', async () => {
+    const r = db.doc('users/alice/items/govdeals-1');
+    const end = NOW + 5 * MINUTE;
+    await r.set(
+      item({
+        site: 'govdeals',
+        url: 'https://www.govdeals.com/asset/1/2',
+        endTime: ts(end),
+        notify: { ...item().notify, minutesBefore: 10 },
+      }),
+    );
+    await runPoll({ db, sources: {}, now: () => NOW });
+    expect((await db.collection('users/alice/alerts').get()).size).toBe(1);
+    await runPoll({ db, sources: {}, now: () => end });
+    expect(await read(r)).toMatchObject({ status: 'ended', nextPollAt: null });
   });
 });

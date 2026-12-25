@@ -1,6 +1,6 @@
 // Shared site adapter configs and selector maps.
 export { SELECTORS, type SiteSelectors } from './selectors';
-export { siteFromUrl } from './siteFromUrl';
+export { listingFromUrl, type ListingRef } from './sites';
 export { itemDocId } from './itemDocId';
 
 // eBay adapter (content-script flavor; the Phase 3 poller maps Browse API JSON)

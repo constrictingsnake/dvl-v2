@@ -1,4 +1,6 @@
-import { mergeVariants, type EbayApiItem } from '@dvl/adapters/ebay/normalizeApi';
+import { mergeVariants, normalizeEbayApi, type EbayApiItem } from '@dvl/adapters/ebay/normalizeApi';
+import type { PollResult } from '../poll/outcome';
+import { RunError, type ListingSource } from '../poll/source';
 
 const API = 'https://api.ebay.com';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -14,11 +16,8 @@ export type ListingResult =
   | { kind: 'transient' }
   | { kind: 'failed'; message: string };
 
-/**
- * Credentials or quota problem: every other call would fail the same way, so
- * the run stops and no item is blamed.
- */
-export class EbayRunError extends Error {}
+/** Credentials or quota problem. */
+export class EbayRunError extends RunError {}
 
 export interface EbayClient {
   /** Look one listing up by its /itm/ number. `calls` is the quota it used. */
@@ -143,5 +142,22 @@ export function createEbayClient(options: {
     },
   };
 }
+
+/** A response we can't parse counts as 'failed'. */
+export function parseResult(result: ListingResult, askedAt: number): PollResult {
+  if (result.kind !== 'ok') return result;
+  try {
+    return { kind: 'ok', data: normalizeEbayApi(result.item, askedAt) };
+  } catch (error) {
+    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export const ebaySource = (client: EbayClient): ListingSource => ({
+  async getListing(id, askedAt) {
+    const { result, calls } = await client.getListing(id);
+    return { result: parseResult(result, askedAt), calls };
+  },
+});
 
 const firstError = (body: unknown) => (body as { errors?: EbayError[] } | null)?.errors?.[0];

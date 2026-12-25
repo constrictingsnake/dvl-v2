@@ -1,25 +1,20 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import type { Item, ItemData, ItemHistory } from '@dvl/firebase/types';
-import { normalizeEbayApi } from '@dvl/adapters/ebay/normalizeApi';
-import type { ListingResult } from '../ebay/client';
 import { ERROR_AFTER_FAILURES, HISTORY_RETENTION_DAYS, STALE_AFTER_FAILURES } from '../limits';
 import { planAlerts, type NewAlert } from './alerts';
-import { nextPollMs, retryMs } from './schedule';
+import { nextPollMs, reminderMs, retryMs } from './schedule';
 
 const TRANSIENT_RETRY_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
-/** A lookup after parsing. A response we can't parse counts as 'failed'. */
-export type PollResult = { kind: 'ok'; data: ItemData } | Exclude<ListingResult, { kind: 'ok' }>;
-
-export function parseResult(result: ListingResult, nowMs: number): PollResult {
-  if (result.kind !== 'ok') return result;
-  try {
-    return { kind: 'ok', data: normalizeEbayApi(result.item, nowMs) };
-  } catch (error) {
-    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
-  }
-}
+/** What one listing lookup produced. */
+export type PollResult =
+  | { kind: 'ok'; data: ItemData }
+  /** Removed or long ended: stop polling. */
+  | { kind: 'not_found' }
+  /** Seller is mid-revision; retry shortly, not counted as an error. */
+  | { kind: 'transient' }
+  | { kind: 'failed'; message: string };
 
 export interface ItemWrite {
   patch: Partial<Item>;
@@ -88,7 +83,7 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
     }
 
     case 'not_found': {
-      // eBay drops ended listings after a while. If we never saw this one live,
+      // Sites drop ended listings after a while. If we never saw this one live,
       // it was a bad link instead.
       const seen = stored.title !== null;
       return {
@@ -124,4 +119,22 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
       return { patch, history: null, alerts: [] };
     }
   }
+}
+
+/**
+ * For sites we never fetch from: only the clock moves. Sends the reminder and
+ * ends the item on time, using what the last page visit saved.
+ */
+export function planClock(stored: Item, nowMs: number): ItemWrite {
+  const endMs = stored.endTime?.toMillis() ?? null;
+  if (endMs === null) return { patch: { nextPollAt: null }, history: null, alerts: [] };
+  if (endMs <= nowMs) {
+    return { patch: { status: 'ended', nextPollAt: null }, history: null, alerts: [] };
+  }
+  const { alerts, state } = planAlerts(stored, nowMs);
+  const remindAt = reminderMs(endMs, stored.notify?.minutesBefore ?? null);
+  const next = remindAt !== null && remindAt > nowMs ? remindAt : endMs;
+  const patch: Partial<Item> = { nextPollAt: Timestamp.fromMillis(next) };
+  if (state) patch.notificationState = state;
+  return { patch, history: null, alerts };
 }

@@ -69,6 +69,17 @@ export const DAILY_CALL_BUDGET = 4_500;
 export const RESERVED_CALLS = 500;
 
 /**
+ * Limits for each site we fetch from. gapMs is the pause after every request;
+ * with concurrency 1 it is also the least time between two requests.
+ */
+export const SITE_LIMITS = {
+  ebay: { dailyCalls: DAILY_CALL_BUDGET, reserved: RESERVED_CALLS, concurrency: 5, gapMs: 0 },
+  yahoo: { dailyCalls: 2_000, reserved: 300, concurrency: 1, gapMs: 5_000 },
+  yahoo_flea: { dailyCalls: 1_000, reserved: 100, concurrency: 1, gapMs: 5_000 },
+} as const;
+export type PolledSite = keyof typeof SITE_LIMITS;
+
+/**
  * One run's time limits. The lease must outlast the Function timeout, so a run
  * that gets killed can't overlap the next; fetching stops early enough to write.
  */

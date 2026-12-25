@@ -148,3 +148,20 @@ describe('capture on a tracked item', () => {
     });
   });
 });
+
+it('a proxy link and a Yahoo link are one item, priced in yen', async () => {
+  const proxy =
+    'https://zenmarket.jp/product.aspx?shop=jdirectitemsflea&itemCode=1235846907&q=3ds&p=1';
+  await createPendingItem(UID, proxy);
+  const ref = lite.doc(liteDb, 'users', UID, 'items', 'yahoo-1235846907');
+  expect((await lite.getDoc(ref)).data()).toMatchObject({
+    site: 'yahoo',
+    currency: 'JPY',
+    url: 'https://auctions.yahoo.co.jp/jp/auction/1235846907',
+  });
+  await expect(
+    createPendingItem(UID, 'https://auctions.yahoo.co.jp/jp/auction/1235846907'),
+  ).rejects.toThrow(/already/);
+  await expect(createPendingItem(UID, 'https://example.com/1')).rejects.toThrow(/listing/);
+  expect(await itemCount()).toBe(1);
+});

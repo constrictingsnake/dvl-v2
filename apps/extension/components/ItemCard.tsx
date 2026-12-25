@@ -12,6 +12,11 @@ const PriceHistory = lazy(() => import('@/components/PriceHistory'));
 // the brutalist design language (see CLAUDE.md): hard 1px border, numbered lot
 // swatch, monospace data columns, pink-invert end badge when ending soon.
 
+const SITE_NAMES: Partial<Record<Item['site'], string>> = {
+  yahoo: 'Yahoo! Auctions',
+  yahoo_flea: 'Yahoo! Flea',
+};
+
 interface ItemCardProps {
   item: WithId<Item>;
   uid?: string;
@@ -57,7 +62,7 @@ export function ItemCard({ item, uid, onRemove, index }: ItemCardProps) {
         </div>
 
         <div className="mt-1.5 flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-neutral-500">
-          <span>{item.site}</span>
+          <span>{SITE_NAMES[item.site] ?? item.site}</span>
           {item.status !== 'active' && <span>· {item.status}</span>}
           {item.bidStatus !== 'unknown' && <span>· {item.bidStatus}</span>}
         </div>

@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore/lite';
 import type { Item, ItemData } from '@dvl/firebase';
 import { getLiteDb, MAX_ITEMS_PER_USER } from '@dvl/firebase';
-import { ebayListingIdFromUrl, itemDocId } from '@dvl/adapters';
+import { itemDocId, listingFromUrl } from '@dvl/adapters';
 
 /**
  * The listing-content fields a capture is allowed to refresh on an existing
@@ -81,11 +81,11 @@ export async function upsertCapturedItem(
   data: ItemData,
   mode: 'save' | 'visit',
 ): Promise<'created' | 'updated' | 'unchanged' | 'ignored'> {
-  const listingId = ebayListingIdFromUrl(data.url);
-  if (!listingId) return 'ignored'; // never guess a doc id from a non-listing URL
+  const listing = listingFromUrl(data.url);
+  if (listing?.site !== data.site) return 'ignored'; // never guess a doc id from a non-listing URL
   const db = getLiteDb();
   const userRef = doc(db, 'users', uid);
-  const itemRef = doc(db, 'users', uid, 'items', itemDocId(data.site, listingId));
+  const itemRef = doc(db, 'users', uid, 'items', itemDocId(listing.site, listing.id));
   return runTransaction(db, async (tx) => {
     const itemSnap = await tx.get(itemRef);
 

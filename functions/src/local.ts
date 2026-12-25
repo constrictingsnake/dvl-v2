@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { createEbayClient } from './ebay/client';
 import { runMaintenance } from './maintenance';
 import { runPoll } from './poll/run';
+import { createSources } from './sources';
 
 const PROJECT = 'dvl-auction-tracker';
 const INTERVAL_MS = 60_000;
@@ -31,14 +31,15 @@ if (process.env.FIRESTORE_EMULATOR_HOST) {
   initializeApp({ credential: cert(key), projectId: PROJECT });
 }
 const db = getFirestore();
-const ebay = createEbayClient({
+const sources = createSources({
   clientId: secret('EBAY_CLIENT_ID'),
   clientSecret: secret('EBAY_CLIENT_SECRET'),
 });
 
 async function tick() {
-  const summary = await runPoll({ db, ebay });
-  if (summary.outcome !== 'idle' || flag === '--once') log('poll', summary);
+  for (const [site, summary] of Object.entries(await runPoll({ db, sources }))) {
+    if (summary.outcome !== 'idle' || flag === '--once') log('poll', { site, ...summary });
+  }
   const cleaned = await runMaintenance(db, Date.now());
   if (cleaned) log('daily cleanup', cleaned);
 }

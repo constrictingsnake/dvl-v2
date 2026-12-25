@@ -9,7 +9,8 @@ export default defineConfig({
     // `identity` powers chrome.identity.launchWebAuthFlow for Google sign-in (step 7).
     // alarms + notifications + storage: checking for alerts each minute, showing
     // them, and remembering which were shown (lib/alert-delivery.ts).
-    permissions: ['identity', 'alarms', 'notifications', 'storage'],
+    // activeTab: the popup reads the open page's address for "Track this page".
+    permissions: ['identity', 'alarms', 'notifications', 'storage', 'activeTab'],
     // Public key derived from extension.pem (private key NOT committed).
     // Pins the extension ID to: bjicpagnabmhmkodglkgjcpdklngdmgo
     // Step 7 OAuth redirect URI: https://bjicpagnabmhmkodglkgjcpdklngdmgo.chromiumapp.org/

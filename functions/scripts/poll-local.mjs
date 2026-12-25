@@ -9,7 +9,7 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { readSecrets } from './secrets.mjs';
 
 // Never let this reach the real project.
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
 initializeApp({ projectId: 'dvl-auction-tracker' });
 const db = getFirestore();
 
@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const outfile = `${root}/scripts/.poll-local.bundle.mjs`;
 await build({
   stdin: {
-    contents: `export { runPoll } from './src/poll/run'; export { createEbayClient } from './src/ebay/client';`,
+    contents: `export { runPoll } from './src/poll/run'; export { createSources } from './src/sources';`,
     resolveDir: root,
   },
   outfile,
@@ -26,11 +26,11 @@ await build({
   format: 'esm',
   external: ['firebase-admin/*'],
 });
-const { runPoll, createEbayClient } = await import(outfile);
+const { runPoll, createSources } = await import(outfile);
 await rm(outfile);
 
 if (process.argv.includes('--all')) {
   const tracked = await db.collectionGroup('items').where('nextPollAt', '>', new Date(0)).get();
   await Promise.all(tracked.docs.map((d) => d.ref.update({ nextPollAt: Timestamp.now() })));
 }
-console.log(await runPoll({ db, ebay: createEbayClient(readSecrets()) }));
+console.log(await runPoll({ db, sources: createSources(readSecrets()) }));

@@ -27,11 +27,14 @@ export function nextPollMs(
 ): number {
   if (endMs === null) return nowMs + MAX_MS;
   const next = nextByInterval(nowMs, endMs);
-  if (!reminderMinutes) return next;
-  const reminderAt = endMs - reminderMinutes * 60_000 - REMINDER_LEAD_MS;
-  if (reminderAt <= nowMs || reminderAt >= next) return next;
+  const reminderAt = reminderMs(endMs, reminderMinutes);
+  if (reminderAt === null || reminderAt <= nowMs || reminderAt >= next) return next;
   return Math.max(reminderAt, nowMs + MIN_MS);
 }
+
+/** When the ending-soon alert is due, or null with no reminder set. */
+export const reminderMs = (endMs: number, reminderMinutes: number | null): number | null =>
+  reminderMinutes ? endMs - reminderMinutes * 60_000 - REMINDER_LEAD_MS : null;
 
 function nextByInterval(nowMs: number, endMs: number): number {
   const remainingSeconds = (endMs - nowMs) / 1000;

@@ -11,17 +11,17 @@ import { onDocumentCreated, onDocumentDeleted } from 'firebase-functions/v2/fire
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { disableBilling, isOverBudget } from './billing';
-import { createEbayClient, type EbayClient } from './ebay/client';
 import { deleteHistory, enforceItemCap } from './items';
 import { RUN_TIMEOUT_SECONDS } from './limits';
-import { runPoll } from './poll/run';
+import { runPoll, type Sources } from './poll/run';
+import { createSources } from './sources';
 
 initializeApp();
 setGlobalOptions({ region: 'us-central1', maxInstances: 5, memory: '256MiB' });
 
 const ebayClientId = defineSecret('EBAY_CLIENT_ID');
 const ebayClientSecret = defineSecret('EBAY_CLIENT_SECRET');
-let ebay: EbayClient | undefined; // kept across warm runs so the token is reused
+let sources: Sources | undefined; // kept across warm runs so eBay's token is reused
 
 export const poller = onSchedule(
   {
@@ -33,13 +33,14 @@ export const poller = onSchedule(
     retryCount: 0,
   },
   async () => {
-    ebay ??= createEbayClient({
+    sources ??= createSources({
       clientId: ebayClientId.value(),
       clientSecret: ebayClientSecret.value(),
     });
-    const summary = await runPoll({ db: getFirestore(), ebay });
-    if (summary.outcome === 'failed') logger.error('poll failed', summary);
-    else if (summary.outcome !== 'idle') logger.info('poll', summary);
+    for (const [site, summary] of Object.entries(await runPoll({ db: getFirestore(), sources }))) {
+      if (summary.outcome === 'failed') logger.error('poll failed', { site, ...summary });
+      else if (summary.outcome !== 'idle') logger.info('poll', { site, ...summary });
+    }
   },
 );
 

@@ -14,7 +14,7 @@
  * - handle the legacy ?item=123456789012 query form
  * - return null for non-listing pages (search, watchlist, stores) and garbage
  *   input (new URL throws — catch it)
- * - don't check the host here: siteFromUrl decides "is this eBay"; this only
+ * - don't check the host here: listingFromUrl decides "is this eBay"; this only
  *   parses the listing id out of the path/query
  */
 export function ebayListingIdFromUrl(url: string): string | null {

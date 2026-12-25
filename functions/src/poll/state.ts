@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { CIRCUIT_BREAKER, DAILY_CALL_BUDGET, RUN_LEASE_SECONDS } from '../limits';
+import { CIRCUIT_BREAKER, RUN_LEASE_SECONDS, SITE_LIMITS, type PolledSite } from '../limits';
 
 /**
- * system/poller: one doc holding the run lease, circuit breaker and daily call
- * count. Client rules only open users/, so users can't reach it.
+ * One doc per site holding its run lease, circuit breaker and daily call count,
+ * so trouble on one site can't stop the others. Client rules only open users/, so users can't reach it.
  */
 export interface PollerState {
   leaseId: string | null;
@@ -26,9 +26,11 @@ const EMPTY: PollerState = {
   callsToday: 0,
 };
 
-export const stateRef = (db: Firestore) => db.doc('system/poller');
+/** eBay keeps the original name from when it was the only site. */
+export const stateRef = (db: Firestore, site: PolledSite) =>
+  db.doc(site === 'ebay' ? 'system/poller' : `system/poller-${site}`);
 
-/** eBay's quota day resets at midnight Pacific (confirmed via its rate_limit API). */
+/** eBay's quota day resets at midnight Pacific (confirmed via its rate_limit API). Other sites have no quota, so any day does. */
 const quotaDay = (nowMs: number) =>
   new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 
@@ -50,9 +52,9 @@ export type Lease =
   | { ok: false; reason: 'busy' | 'tripped' | 'over_budget' };
 
 /** Take the run lease, unless another run holds it or a limit says stop. */
-export function acquireLease(db: Firestore, nowMs: number): Promise<Lease> {
+export function acquireLease(db: Firestore, site: PolledSite, nowMs: number): Promise<Lease> {
   return db.runTransaction(async (tx): Promise<Lease> => {
-    const snap = await tx.get(stateRef(db));
+    const snap = await tx.get(stateRef(db, site));
     let state: PollerState = { ...EMPTY, ...(snap.data() as Partial<PollerState> | undefined) };
 
     if (state.trippedUntil && state.trippedUntil.toMillis() > nowMs) {
@@ -66,48 +68,54 @@ export function acquireLease(db: Firestore, nowMs: number): Promise<Lease> {
     if (state.leaseUntil) {
       state = { ...state, ...failure(state, 'previous run crashed', nowMs) };
       if (state.trippedUntil) {
-        tx.set(stateRef(db), { ...state, leaseId: null, leaseUntil: null });
+        tx.set(stateRef(db, site), { ...state, leaseId: null, leaseUntil: null });
         return { ok: false, reason: 'tripped' };
       }
     }
 
     const callDay = quotaDay(nowMs);
     const callsToday = state.callDay === callDay ? state.callsToday : 0;
-    if (callsToday >= DAILY_CALL_BUDGET) return { ok: false, reason: 'over_budget' };
+    if (callsToday >= SITE_LIMITS[site].dailyCalls) return { ok: false, reason: 'over_budget' };
 
     const id = randomUUID();
-    tx.set(stateRef(db), {
+    tx.set(stateRef(db, site), {
       ...state,
       leaseId: id,
       leaseUntil: Timestamp.fromMillis(nowMs + RUN_LEASE_SECONDS * 1000),
       callDay,
       callsToday,
     });
-    return { ok: true, id, callsLeft: DAILY_CALL_BUDGET - callsToday };
+    return { ok: true, id, callsLeft: SITE_LIMITS[site].dailyCalls - callsToday };
   });
 }
 
 /** Count calls BEFORE making them, so a crash can't lose track of spent quota. */
-export async function reserveCalls(db: Firestore, leaseId: string, calls: number): Promise<void> {
+export async function reserveCalls(
+  db: Firestore,
+  site: PolledSite,
+  leaseId: string,
+  calls: number,
+): Promise<void> {
   await db.runTransaction(async (tx) => {
-    const state = (await tx.get(stateRef(db))).data() as PollerState | undefined;
+    const state = (await tx.get(stateRef(db, site))).data() as PollerState | undefined;
     if (state?.leaseId !== leaseId) throw new Error('lost the poller lease');
-    tx.update(stateRef(db), { callsToday: state.callsToday + calls });
+    tx.update(stateRef(db, site), { callsToday: state.callsToday + calls });
   });
 }
 
 /** Release the lease and record how the run went. */
 export async function releaseLease(
   db: Firestore,
+  site: PolledSite,
   leaseId: string,
   nowMs: number,
   failed: { reason: string; trip: boolean } | null,
   extraCalls = 0, // made beyond what was reserved
 ): Promise<void> {
   await db.runTransaction(async (tx) => {
-    const state = (await tx.get(stateRef(db))).data() as PollerState | undefined;
+    const state = (await tx.get(stateRef(db, site))).data() as PollerState | undefined;
     if (state?.leaseId !== leaseId) return; // expired and taken over
-    tx.update(stateRef(db), {
+    tx.update(stateRef(db, site), {
       leaseId: null,
       leaseUntil: null,
       callsToday: state.callsToday + extraCalls,

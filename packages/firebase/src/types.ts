@@ -23,8 +23,8 @@ export interface FsTimestamp {
 /** A stored document plus its Firestore document id. */
 export type WithId<T> = T & { id: string };
 
-/** Auction sites with an adapter. Sites 3/4 are TBD (see CLAUDE.md). */
-export type Site = 'ebay' | 'govdeals';
+/** Supported sites. 'yahoo' is Yahoo! Japan Auctions, 'yahoo_flea' its flea market. */
+export type Site = 'ebay' | 'yahoo' | 'yahoo_flea' | 'govdeals';
 
 /** Listing format. An eBay listing can be auction, fixed-price (BIN), or both. */
 export type ListingType = 'auction' | 'bin' | 'auction_bin';

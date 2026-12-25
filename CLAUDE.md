@@ -60,7 +60,7 @@ users/{uid}
 
   items/{itemId}
     url: string
-    site: 'ebay' | 'govdeals' | ...
+    site: 'ebay' | 'yahoo' | 'yahoo_flea' | 'govdeals'
     listingType: 'auction' | 'bin' | 'auction_bin'
     addedVia: 'capture' | 'manual'
     createdAt: timestamp
@@ -144,7 +144,7 @@ Each adapter is a self-contained module that exports:
 | Site | Status |
 |---|---|
 | eBay | content-script capture flavor complete + E2E-verified (Phase 2); Browse-API poller flavor lands in Phase 3 |
-| Yahoo! Japan | planned, polled (Phase 5 step 4) |
+| Yahoo! Japan (auctions + flea market) | polled; built, not live yet (Phase 5 step 4) |
 | ShopGoodwill | planned, hand-entered only: its terms ban scripts and extensions (step 5) |
 | GovDeals | planned, visit-only: it refuses background requests (step 9) |
 
@@ -327,7 +327,7 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 **Scope decisions (proposed 2026-12-24, confirm before step 1):**
 - **Two modes per site.** *Polled*: the poller fetches listings (eBay, Yahoo! Japan if cleared in step 1). *Visit-only*: data changes only when you open the page, but the poller still runs the clock, so ending-soon reminders work and the item is marked ended on time (GovDeals).
 - **Never get around a block.** No disguised user agents, proxies, CAPTCHA solving or borrowed cookies; this overrides the older "fall back to Apify" gotcha. If a site refuses us, or its terms rule out automated access, it becomes visit-only.
-- **Limits are per site.** Each polled site gets its own circuit breaker, daily budget and minimum gap between requests, so one site's outage can't stop the others. The run lease stays shared.
+- **Limits are per site.** Each polled site gets its own circuit breaker, daily budget and minimum gap between requests, so one site's outage can't stop the others. Each site has its own state doc (lease, breaker, call count), and sites run side by side.
 - **Respect the requested pace.** Yahoo! Japan publishes no crawl delay; start at one request every 5 s.
 - **Money stays in the currency's smallest unit.** For yen that's whole yen (¥2,728 is `2728`), so stored data doesn't change; only code that assumes 100 does. No currency conversion.
 - **Yahoo! Japan prices are tax-included**, since that's what you pay.
@@ -339,14 +339,14 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 - [ ] **0. Finish Phase 4.** Confirm price, outbid and ending-soon notifications in real Chrome; fix anything found here. *Done-when: Phase 4 steps 4 and 7 are checked off.*
 - [ ] **1. Site check: terms and data sources.** 🔸 Findings in `docs/sites.md`. Left: the user's call on Yahoo! Japan's unclear clause, its detailed rules, GovDeals' terms (in a browser), and how Yahoo shows extended/ended/removed listings. *Done-when: every site has a mode and a reason; anything unclear in the terms has been put to the user.*
 - [x] **2. Currencies without cents.** One helper gives a currency's decimal places (from `Intl`); `formatMoney`, the alert price fields, the chart and notification text all use it. *Done-when: tests cover USD and JPY display, input (¥ rejects decimals) and round-trips; USD output is unchanged.* ✅ `minorDigits` in `lib/formatMoney.ts`.
-- [ ] **3. More than one site.** Remove the eBay-only assumptions, with no change in eBay behavior:
+- [x] **3. More than one site.** Remove the eBay-only assumptions, with no change in eBay behavior:
   - a registry in `packages/adapters` per site: host, listing id from URL, canonical URL, mode;
   - the poller groups by site + listing id and asks that site's source (`getListing`), with per-site breaker, budget and spacing in `system/poller-{site}`;
   - visit-only items skip fetching: a due item gets its reminder check, and is marked `ended` once its end time passes;
   - capture, manual add and notification links use the registry instead of eBay checks.
 
-  *Done-when: all existing eBay tests pass unchanged in meaning; emulator tests show one site's outage doesn't stop another, spacing is respected across runs, and a visit-only item gets its reminder and ends without a fetch.*
-- [ ] **4. Yahoo! Japan.** Fixtures (live auction, fixed price, extended, ended, removed; seller details stripped), a parser for the embedded JSON shared by the content script and the poller, save on the watch button, then manual add. Then proxies: "Track this page" in the popup, and proxy links accepted in manual add. *Done-when: exact-value fixture tests pass; on the real project, a saved auction updates by itself and closes with its final price, including one that auto-extended; saving from each proxy the user uses creates the same item as saving from Yahoo.*
+  *Done-when: all existing eBay tests pass unchanged in meaning; emulator tests show one site's outage doesn't stop another, spacing is respected across runs, and a visit-only item gets its reminder and ends without a fetch.* ✅ `packages/adapters/src/sites.ts` (`listingFromUrl`: every link goes through it), `functions/src/poll/{run,source}.ts`, `SITE_LIMITS`. ⚠️ The poller now queries by `site` + `nextPollAt`, so **deploy the new index before restarting the poller**. Old poller builds mark Yahoo items as errors.
+- [ ] **4. Yahoo! Japan.** 🔸 Built: reading listings, polling, pasting Yahoo/ZenMarket links, "Track this page" in the popup (reads only the tab's address). Yahoo sells through two sites: `yahoo` (auctions) and `yahoo_flea` (fixed-price flea market, ids `z…`); auctions also show on the flea market and are tracked as the auction. Left: confirm the "ended" and "extended" pages, the watch button on Yahoo itself, and the real-project check. Fixtures (live auction, fixed price, extended, ended, removed; seller details stripped), a parser for the embedded JSON shared by the content script and the poller, save on the watch button, then manual add. Then proxies: "Track this page" in the popup, and proxy links accepted in manual add. *Done-when: exact-value fixture tests pass; on the real project, a saved auction updates by itself and closes with its final price, including one that auto-extended; saving from each proxy the user uses creates the same item as saving from Yahoo.*
 - [ ] **5. ShopGoodwill, by hand.** ⚠️ Its terms ban scripts and browser extensions, so there's no polling, no content script and no "Track this page" there. Instead, manual add takes a ShopGoodwill link plus a title, end time and optional price typed by the user; the item then behaves as visit-only (reminder, then ended). Automating it would need ShopGoodwill's written permission. *Done-when: a hand-entered item gets its reminder and ends on time; the extension has no access to shopgoodwill.com.*
 - [ ] **6. Clearer errors + retry.** Cards show why an item stopped ("listing not found", "site didn't respond", "couldn't read the page") and when it was last updated. Retry on `stale`/`error` items clears the errors and makes them due now. *Done-when: each case is readable without the console; retry works in emulator tests.*
 - [ ] **7. Breakage warning.** Track, per site, listings that load but can't be read, from both the poller and the content script. When most recent reads fail, send one "Yahoo! Japan may have changed its pages" alert a day through the Phase 4 alerts. Network errors don't count. *Done-when: a deliberately broken fixture triggers exactly one alert; an outage triggers none.*

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemData } from '@dvl/firebase/types';
-import { parseResult, planItemWrite, type PollResult } from '../src/poll/outcome';
+import { parseResult } from '../src/ebay/client';
+import { planClock, planItemWrite, type PollResult } from '../src/poll/outcome';
 import { HOUR, item, listing, MINUTE, NOW, pending, ts } from './fixtures';
 
 const ok = (patch: Partial<ItemData> = {}): PollResult => ({
@@ -121,5 +122,35 @@ it('a response that no longer parses is a failure, not a crash', () => {
   expect(parseResult({ kind: 'ok', item: { legacyItemId: '1' } }, NOW)).toEqual({
     kind: 'failed',
     message: 'missing title',
+  });
+});
+
+describe('planClock (sites we never fetch)', () => {
+  const at = (endMs: number | null, minutesBefore: number | null = 10) =>
+    item({
+      endTime: endMs === null ? null : ts(endMs),
+      notify: { ...item().notify, minutesBefore },
+    });
+
+  it('waits for the reminder, sends it once, then ends the item', () => {
+    const end = NOW + HOUR;
+    const remindAt = end - 11 * MINUTE;
+    expect(planClock(at(end), NOW)).toMatchObject({
+      patch: { nextPollAt: ts(remindAt) },
+      alerts: [],
+    });
+    const due = planClock(at(end), remindAt);
+    expect(due.alerts).toMatchObject([{ type: 'ending_soon' }]);
+    expect(due.patch).toMatchObject({ nextPollAt: ts(end) });
+    expect(planClock({ ...at(end), ...due.patch }, remindAt + MINUTE).alerts).toEqual([]);
+    expect(planClock(at(end), end)).toMatchObject({
+      patch: { status: 'ended', nextPollAt: null },
+      alerts: [],
+    });
+  });
+
+  it('without a reminder waits for the end; without an end does nothing', () => {
+    expect(planClock(at(NOW + HOUR, null), NOW).patch.nextPollAt).toEqual(ts(NOW + HOUR));
+    expect(planClock(at(null), NOW).patch).toEqual({ nextPollAt: null });
   });
 });
