@@ -31,7 +31,7 @@ function pageSource<T>(
       status = res.status;
       html = await res.text();
     } catch (error) {
-      return { kind: 'failed', message: `request failed: ${String(error)}` };
+      return { kind: 'failed', message: `request failed: ${String(error)}`, noAnswer: true };
     }
     if (status === 401 || status === 403 || status === 429) {
       throw new RunError(`Yahoo refused the request: HTTP ${status}`);

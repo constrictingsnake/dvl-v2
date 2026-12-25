@@ -1,13 +1,13 @@
 // What the eBay content script sends the background worker (like
 // lib/auth-messages.ts). Only the page's address: the worker decides the rest.
+import type { AddOutcome } from './tracking';
+
 export interface CaptureMessage {
   type: 'capture:save';
   url: string;
 }
 
-export type CaptureResponse =
-  | { ok: true; outcome: 'created' | 'already tracked' | 'not a listing' }
-  | { ok: false; error: string };
+export type CaptureResponse = { ok: true; outcome: AddOutcome } | { ok: false; error: string };
 
 /** A dead channel or missing reply comes back as { ok: false }. */
 export async function sendCapture(url: string): Promise<CaptureResponse> {

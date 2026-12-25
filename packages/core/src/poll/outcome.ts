@@ -13,8 +13,11 @@ export type PollResult =
   | { kind: 'not_found' }
   /** Seller is mid-revision; retry shortly, not counted as an error. */
   | { kind: 'transient' }
-  /** `unreadable`: the site answered, but not in a form we understand. */
-  | { kind: 'failed'; message: string; unreadable?: true };
+  /**
+   * `unreadable`: the site answered, but not in a form we understand.
+   * `noAnswer`: nothing came back, so the listing may not be at fault.
+   */
+  | { kind: 'failed'; message: string; unreadable?: true; noAnswer?: true };
 
 export interface ItemWrite {
   patch: Partial<Item>;

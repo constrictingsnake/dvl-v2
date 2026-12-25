@@ -14,7 +14,7 @@ export type ListingResult =
   | { kind: 'not_found' }
   /** Seller is mid-revision; retry shortly, not counted as an error. */
   | { kind: 'transient' }
-  | { kind: 'failed'; message: string };
+  | { kind: 'failed'; message: string; noAnswer?: true };
 
 /** Credentials or quota problem. */
 export class EbayRunError extends RunError {}
@@ -132,7 +132,9 @@ export function createEbayClient(options: {
     async getListing(legacyId) {
       const id = encodeURIComponent(legacyId);
       const res = await get(`/item/get_item_by_legacy_id?legacy_item_id=${id}`);
-      if (typeof res === 'string') return { result: { kind: 'failed', message: res }, calls: 1 };
+      if (typeof res === 'string') {
+        return { result: { kind: 'failed', message: res, noAnswer: true }, calls: 1 };
+      }
       if (res.status === 200 && res.body) {
         return { result: { kind: 'ok', item: res.body as EbayApiItem }, calls: 1 };
       }
@@ -143,7 +145,7 @@ export function createEbayClient(options: {
 
       const group = await get(`/item/get_items_by_item_group?item_group_id=${id}`);
       if (typeof group === 'string') {
-        return { result: { kind: 'failed', message: group }, calls: 2 };
+        return { result: { kind: 'failed', message: group, noAnswer: true }, calls: 2 };
       }
       const variants = (group.body as { items?: EbayApiItem[] } | null)?.items ?? [];
       const result: ListingResult =

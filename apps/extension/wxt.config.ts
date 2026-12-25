@@ -22,6 +22,12 @@ export default defineConfig({
       'activeTab',
       'unlimitedStorage',
     ],
+    // Where checks get their data. Pages at these addresses aren't touched.
+    host_permissions: [
+      'https://api.ebay.com/*',
+      'https://auctions.yahoo.co.jp/*',
+      'https://paypayfleamarket.yahoo.co.jp/*',
+    ],
     // Public key derived from extension-local.pem (private key NOT committed).
     // Pins the extension ID to: bjfimijaakjgbmffhpkidaafpciolngd, so this installs next to the
     // Firebase version instead of replacing it. Sign-in does not work under this id;
