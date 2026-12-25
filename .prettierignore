@@ -3,6 +3,7 @@ dist
 .wxt
 .turbo
 .output
+.output-local
 pnpm-lock.yaml
 *.md
 .claude

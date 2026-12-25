@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/.turbo/**',
       '**/node_modules/**',
       '**/.output/**',
+      '**/.output-local/**',
       '.github/modernize/**',
       'functions/.local/**',
     ],
