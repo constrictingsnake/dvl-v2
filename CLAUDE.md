@@ -64,6 +64,7 @@ users/{uid}
     listingType: 'auction' | 'bin' | 'auction_bin'
     addedVia: 'capture' | 'manual'
     createdAt: timestamp
+    sourceItemId: string | null  // the site API's own id (eBay RESTful id); set by the first poll
     title: string | null
     imageUrl: string | null
     currency: string             // ISO 4217
@@ -74,7 +75,7 @@ users/{uid}
     status: 'pending' | 'active' | 'ended' | 'stale' | 'error'
     bidStatus: 'winning' | 'outbid' | 'unknown'   // ONLY settable from a logged-in page (content script); the public-page poller/API CANNOT read it — stays at last content-script value or 'unknown'
     lastPolled: timestamp | null
-    nextPollAt: timestamp | null // adaptive polling; null once ended
+    nextPollAt: timestamp | null // the only thing that decides polling: set = poll once due, null = never (ended / given up). MUST be set on create
     consecutiveErrorCount: number
     lastError: string | null
     notify: { onOutbid, minutesBefore, priceThreshold, priceThresholdDirection }
@@ -85,6 +86,7 @@ users/{uid}
       price: number              // minor units (cents)
       bidCount: number | null
       recordedAt: timestamp
+      expireAt: timestamp        // TTL field (recordedAt + 90 days)
 ```
 
 ## Key constraints — always follow these
@@ -242,7 +244,7 @@ Resume from the first unchecked box. Each step lists its **done-when** gate. Cor
 - [ ] **2. Real API fixtures.** A small script (`functions/scripts/`) saves production JSON to `packages/adapters/fixtures/`: auction, BIN, auction+BIN, ended, multi-variation, not-found error. Strip seller identity before committing. Use the same calls to settle: whether we can call `getItems` and its max batch size; whether it accepts COMPACT; whether COMPACT carries bid count/price/end date; how a plain legacy id behaves on a multi-variation listing. *Done-when: fixtures committed; answers recorded in `docs/ebay-browse-api.md`, replacing its open items.*
 - [x] **3. Functions package.** Add `firebase-functions` (v2), `firebase-admin`, Vitest, and an **esbuild** bundle step. ⚠️ Cloud Build can't resolve `workspace:*` deps, so the build inlines `@dvl/*` and writes `functions/dist/` with its own generated `package.json`; `firebase.json` deploys from there. Add the Functions emulator. Import shared code through **pure subpaths**, not the package indexes, so the Firebase web SDK and DOM code stay out of the server bundle. Tests use their own emulator project id so they don't collide with the rules tests. *Done-when: a trivial function runs in the emulator from the bundle; the bundle has no `@dvl/*` or web-SDK imports; one Admin-SDK test passes under `pnpm emulators:exec`.* ✅ `functions/scripts/build.mjs` bundles to `functions/dist/` and fails the build if any `node_modules` code gets inlined; `@dvl/firebase` and `@dvl/adapters` now have `exports` maps with pure subpaths (add an entry when Functions need another module). ⚠️ The Firebase CLI only finds the Functions SDK in `<source>/node_modules`, so the build symlinks it into `dist/`. `functions/test/emulator.ts` pins Admin tests to the emulator, one project id per test file. `pnpm emulators:start` builds Functions first.
 - [ ] **4. API parser + eBay client.** `packages/adapters/src/ebay/normalizeApi.ts`: Browse JSON → `ItemData`, reusing the string-based cents parser; `bidStatus` always `null`; throws on missing required fields. `functions/src/ebay/client.ts`: cached app token (re-mint on expiry or one 401), `getItemByLegacyId`, `getItems`, request timeouts, and typed results — `ok` / `not_found` (11001) / `transient` (11004, 11008) / `failed` — with auth, 429 and 5xx failures raised as run-level errors. *Done-when: full-`ItemData` assertion per fixture; client tests with mocked `fetch` cover token reuse, 401 re-mint and each error class.*
-- [ ] **5. Schema + write-path changes.** `createPendingItem` and `upsertCapturedItem` set `nextPollAt: serverTimestamp()` on create (`null` if already ended). `captureDiff` also sets it when an item is active but has `nextPollAt: null`, which restarts items that recovered from `error` or were created before this change. Compare `endTime` by whole seconds. Add `sourceItemId: string | null` (eBay RESTful id) to `Item` and `expireAt` to `ItemHistory`; update the schema block above. *Done-when: new items from both paths have a due `nextPollAt`; an unchanged revisit still writes nothing.*
+- [x] **5. Schema + write-path changes.** `createPendingItem` and `upsertCapturedItem` set `nextPollAt: serverTimestamp()` on create (`null` if already ended). `captureDiff` also sets it when an item is active but has `nextPollAt: null`, which restarts items that recovered from `error` or were created before this change. Compare `endTime` by whole seconds. Add `sourceItemId: string | null` (eBay RESTful id) to `Item` and `expireAt` to `ItemHistory`; update the schema block above. *Done-when: new items from both paths have a due `nextPollAt`; an unchanged revisit still writes nothing.* ✅ `apps/extension/lib/{items,capture-write}.ts`, `packages/firebase/src/types.ts`. A capture that shows a listing ended also clears `nextPollAt`. The extension now has Vitest: `apps/extension/test/item-writes.test.ts` runs both write paths on the emulator under the real rules.
 - [ ] **6. Scheduling + outcome logic (pure functions).** `nextPollAt(now, endTime)` from `ADAPTIVE_POLL_SCHEDULE`, clamped to MIN/MAX and never later than shortly after `endTime`, so the final price is caught promptly. `planItemWrite(stored, result, now)` returns the item patch + optional history entry:
 
   | Result | Write |

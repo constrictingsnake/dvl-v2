@@ -77,6 +77,7 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       listingType: 'auction',
       addedVia: 'manual',
       createdAt: serverTimestamp(),
+      sourceItemId: null,
       title: null,
       imageUrl: null,
       currency: 'USD',
@@ -87,7 +88,7 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       status: 'pending',
       bidStatus: 'unknown',
       lastPolled: null,
-      nextPollAt: null,
+      nextPollAt: serverTimestamp(), // due now; the poller's query skips nulls
       consecutiveErrorCount: 0,
       lastError: null,
       notify: userSnap.data()?.defaultNotify ?? {

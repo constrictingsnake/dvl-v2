@@ -4,7 +4,13 @@
 // fails every get/transaction with an empty error. Lite has no onSnapshot, but
 // the worker never listens — the dashboard owns real-time reads (lib/items.ts,
 // full SDK). Keep the two SDKs in separate modules: one context, one SDK.
-import { doc, runTransaction, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
+import {
+  doc,
+  runTransaction,
+  serverTimestamp,
+  Timestamp,
+  type WithFieldValue,
+} from 'firebase/firestore/lite';
 import type { Item, ItemData } from '@dvl/firebase';
 import { getLiteDb, MAX_ITEMS_PER_USER } from '@dvl/firebase';
 import { ebayListingIdFromUrl, itemDocId } from '@dvl/adapters';
@@ -12,19 +18,20 @@ import { ebayListingIdFromUrl, itemDocId } from '@dvl/adapters';
 /**
  * The listing-content fields a capture is allowed to refresh on an existing
  * item, diffed against the stored doc. Returns ONLY the changed fields (a
- * Partial<Item>) so an empty result means "nothing changed, don't write" — the
+ * partial Item) so an empty result means "nothing changed, don't write" — the
  * write-only-diffs invariant, kept literal. Deliberately excludes notify /
- * group / addedVia / createdAt / polling+error fields: those are user config or
- * poller-owned, never touched by a capture.
+ * group / addedVia / createdAt: those are user config. Polling fields are the
+ * poller's, except that a capture stops polling an ended item and restarts an
+ * active one the poller had given up on.
  *
- * endTime is compared in millis (stored FsTimestamp.toMillis() vs endTimeMs)
- * and written back as a Timestamp. bidStatus is only ever included when the
+ * endTime is compared in whole seconds, because the page and the API can
+ * disagree below that and would otherwise overwrite each other forever. bidStatus is only ever included when the
  * capture actually read one (data.bidStatus != null) — a logged-out visit
  * returns null and must not clobber a 'winning'/'outbid' set earlier from a
  * logged-in page.
  */
-function captureDiff(stored: Item, data: ItemData): Partial<Item> {
-  const patch: Partial<Item> = {};
+function captureDiff(stored: Item, data: ItemData): Partial<WithFieldValue<Item>> {
+  const patch: Partial<WithFieldValue<Item>> = {};
   if (stored.title !== data.title) patch.title = data.title;
   if (stored.imageUrl !== data.imageUrl) patch.imageUrl = data.imageUrl;
   if (stored.currency !== data.currency) patch.currency = data.currency;
@@ -36,8 +43,16 @@ function captureDiff(stored: Item, data: ItemData): Partial<Item> {
   const nextStatus: Item['status'] = data.ended ? 'ended' : 'active';
   if (stored.status !== nextStatus) patch.status = nextStatus;
 
-  const storedEndMs = stored.endTime?.toMillis() ?? null;
-  if (storedEndMs !== data.endTimeMs) {
+  if (data.ended) {
+    if (stored.nextPollAt != null) patch.nextPollAt = null;
+  } else if (stored.nextPollAt == null) {
+    patch.nextPollAt = serverTimestamp();
+    patch.consecutiveErrorCount = 0;
+    patch.lastError = null;
+  }
+
+  const toSeconds = (ms: number | undefined | null) => (ms == null ? null : Math.floor(ms / 1000));
+  if (toSeconds(stored.endTime?.toMillis()) !== toSeconds(data.endTimeMs)) {
     patch.endTime = data.endTimeMs == null ? null : Timestamp.fromMillis(data.endTimeMs);
   }
 
@@ -96,6 +111,7 @@ export async function upsertCapturedItem(
       listingType: data.listingType,
       addedVia: 'capture',
       createdAt: serverTimestamp(),
+      sourceItemId: null,
       title: data.title,
       imageUrl: data.imageUrl,
       currency: data.currency,
@@ -106,7 +122,7 @@ export async function upsertCapturedItem(
       status: data.ended ? 'ended' : 'active',
       bidStatus: data.bidStatus ?? 'unknown',
       lastPolled: null,
-      nextPollAt: null,
+      nextPollAt: data.ended ? null : serverTimestamp(),
       consecutiveErrorCount: 0,
       lastError: null,
       notify: userSnap.data()?.defaultNotify ?? {

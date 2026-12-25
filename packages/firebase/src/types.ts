@@ -79,6 +79,8 @@ export interface Item {
   listingType: ListingType;
   addedVia: 'capture' | 'manual';
   createdAt: FsTimestamp;
+  /** The site API's own id (eBay RESTful id), set by the first poll. */
+  sourceItemId: string | null;
 
   // listing content (filled and refreshed by the poller)
   title: string | null;
@@ -93,7 +95,11 @@ export interface Item {
 
   // polling / health
   lastPolled: FsTimestamp | null;
-  nextPollAt: FsTimestamp | null; // adaptive polling; null once ended
+  /**
+   * The only thing that decides polling: set = poll once due, null = never.
+   * Items must be created with this set, since the poller's query skips nulls.
+   */
+  nextPollAt: FsTimestamp | null;
   consecutiveErrorCount: number;
   lastError: string | null;
 
@@ -113,6 +119,8 @@ export interface ItemHistory {
   price: number; // minor units (cents)
   bidCount: number | null;
   recordedAt: FsTimestamp;
+  /** Firestore TTL field. Must not be recordedAt: TTL deletes once it's past. */
+  expireAt: FsTimestamp;
 }
 
 /**
