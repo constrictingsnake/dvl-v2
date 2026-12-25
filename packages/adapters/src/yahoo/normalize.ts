@@ -1,4 +1,4 @@
-import type { ItemData } from '@dvl/firebase/types';
+import type { ItemData } from '../types';
 
 // Yahoo pages carry their data as JSON in a __NEXT_DATA__ script, so no
 // selectors are needed. Prices are whole yen.

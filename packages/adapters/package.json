@@ -8,9 +8,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@dvl/firebase": "workspace:*"
-  },
   "devDependencies": {
     "typescript": "*",
     "vitest": "^3.2.4"

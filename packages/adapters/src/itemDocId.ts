@@ -1,4 +1,4 @@
-import type { Site } from '@dvl/firebase';
+import type { Site } from './types';
 
 /**
  * Deterministic Firestore doc id for users/{uid}/items/{itemId}:

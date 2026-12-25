@@ -1,4 +1,4 @@
-import type { Site } from '@dvl/firebase/types';
+import type { Site } from './types';
 import { canonicalEbayUrl, ebayListingIdFromUrl } from './ebay/identity';
 
 /** One listing, however it was linked to. */

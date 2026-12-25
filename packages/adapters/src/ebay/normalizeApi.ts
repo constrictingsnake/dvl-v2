@@ -1,4 +1,4 @@
-import type { ItemData, ListingType } from '@dvl/firebase/types';
+import type { ItemData, ListingType } from '../types';
 import { canonicalEbayUrl } from './identity';
 import { parseMoneyToMinorUnits } from './money';
 
