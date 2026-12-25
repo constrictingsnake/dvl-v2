@@ -144,9 +144,9 @@ Each adapter is a self-contained module that exports:
 | Site | Status |
 |---|---|
 | eBay | content-script capture flavor complete + E2E-verified (Phase 2); Browse-API poller flavor lands in Phase 3 |
-| GovDeals | not started |
-| Site 3 | TBD |
-| Site 4 | TBD |
+| Yahoo! Japan | planned, polled (Phase 5 step 4) |
+| ShopGoodwill | planned, polled if its terms and data source allow (step 5) |
+| GovDeals | planned, visit-only: it refuses background requests (step 9) |
 
 ## Current phase
 
@@ -157,7 +157,7 @@ Each adapter is a self-contained module that exports:
 | 2 | Content scripts + **eBay adapter only (auction / BIN / ended)**, service worker write path — see [Phase 2 — plan of operations](#phase-2--plan-of-operations) | code complete · core capture loop E2E-verified · a few low-risk UI/edge spot-checks deferred (step 6 note) |
 | 3 | Cloud Functions + Scheduler, fetch/diff, adaptive polling (**eBay via Browse API**; cheerio reserved for scrape-only sites) — poller uses a `collectionGroup('items')` query on `nextPollAt` (needs a collection-group index), fetches each listing once per run, and enforces a daily call budget; **prove the full eBay vertical slice end-to-end before adding any second adapter**; Browse API specifics in `docs/ebay-browse-api.md` — see [Phase 3 — plan of operations](#phase-3--plan-of-operations) | ✅ complete, running on the Mac (step 10L) · Blaze steps 10–11 parked |
 | 4 | Alerts (ending soon, price, max bid passed) decided by the poller and shown by the extension, price-history chart; **no FCM or trigger Functions** — see [Phase 4 — plan of operations](#phase-4--plan-of-operations) | built · final check on live auctions pending (step 7) |
-| 5 | Remaining adapters (GovDeals, Sites 3/4), error states, retries, **security-rules hardening pass**, **account-deletion / delete-my-data path** (Auth user delete + recursive Firestore delete + FCM token cleanup), store submission | not started |
+| 5 | Yahoo! Japan, ShopGoodwill, then GovDeals (visit-only); per-site limits, clearer errors + retry, breakage warning, light rules hardening — see [Phase 5 — plan of operations](#phase-5--plan-of-operations). Store submission and account deletion parked | planned · not started |
 
 MVP (auth + 1 site + manual polling, no push) ≈ 4–5 weeks solo.
 
@@ -310,6 +310,50 @@ polls item → an alert is due?  →  users/{uid}/alerts/{id}  →  checks every
 - [x] **6. Price-history chart.** A "History" toggle on each card draws price over time with Recharts as a step line (prices hold until they change), in the design language. Reads up to 500 points, only when opened; loads the chart code on demand. *Done-when: right for one point, many points and none; the dashboard doesn't get noticeably slower to open.* ✅ `components/PriceHistory.tsx`; Recharts (~400 kB) loads only when a chart is opened.
 - [ ] **7. End-to-end on the real project.** Restart the poller (`pnpm poller:start`), reload the extension. *Done-when: on live auctions, each of the three alerts arrives once and on time, including a reminder with the dashboard closed; eBay calls and Firestore reads stay well inside the free limits; phase table updated.*
 
+## Phase 5 — plan of operations
+
+**Goal:** track Yahoo! Japan Auctions, ShopGoodwill and GovDeals next to eBay, and say so clearly when something stops working. Still free, still running on the Mac.
+
+**Workflow:** same review-a-draft loop and session-continuity rules as before. Branch **`phase-5`**, stacked on `phase-4-alerts`: merging it into `main` brings both phases, and Phase 4 fixes go here too. **Load-bearing, slow down here:** steps 2, 3 and 8.
+
+**What a first look found (2026-12-24, a handful of requests from the Mac):**
+
+| Site | Background fetch | Notes |
+|---|---|---|
+| Yahoo! Japan (`auctions.yahoo.co.jp`) | Works | Listing page embeds JSON in `__NEXT_DATA__` (`…initialState.item.detail.item`): price, tax-included price, bids, ISO end time, status, `isAutomaticExtension`, `isEarlyClosing` |
+| ShopGoodwill (`shopgoodwill.com`) | Site loads; listing data source not checked yet | Mostly an empty JavaScript shell. `robots.txt` asks for 120 s between requests |
+| GovDeals (`govdeals.com`) | Refused (403 on every request, `robots.txt` included) | Visit-only |
+
+**Scope decisions (proposed 2026-12-24, confirm before step 1):**
+- **Two modes per site.** *Polled*: the poller fetches listings (eBay, Yahoo! Japan, ShopGoodwill). *Visit-only*: data changes only when you open the page, but the poller still runs the clock, so ending-soon reminders work and the item is marked ended on time (GovDeals).
+- **Never get around a block.** No disguised user agents, proxies, CAPTCHA solving or borrowed cookies; this overrides the older "fall back to Apify" gotcha. If a site refuses us, or its terms rule out automated access, it becomes visit-only.
+- **Limits are per site.** Each polled site gets its own circuit breaker, daily budget and minimum gap between requests, so one site's outage can't stop the others. The run lease stays shared.
+- **Respect the requested pace.** ShopGoodwill: one request per 120 s, soonest-ending first (~720 a day). Last-minute prices there will lag. Yahoo! Japan publishes no crawl delay; start at one request every 5 s.
+- **Money stays in the currency's smallest unit.** For yen that's whole yen (¥2,728 is `2728`), so stored data doesn't change; only code that assumes 100 does. No currency conversion.
+- **Yahoo! Japan prices are tax-included**, since that's what you pay.
+- **Auctions that auto-extend end when the site says so**, not when our stored end time passes.
+- **Out of scope:** Chrome Web Store ($5 fee), delete-my-account (only one user), Blaze.
+
+**Open question:** if bidding on Yahoo! Japan goes through a proxy (Buyee, ZenMarket…), its pages need a save trigger too. The plan assumes Yahoo's own pages; a proxy would be a small extra step after step 4.
+
+- [ ] **0. Finish Phase 4.** Confirm price, outbid and ending-soon notifications in real Chrome; fix anything found here. *Done-when: Phase 4 steps 4 and 7 are checked off.*
+- [ ] **1. Site check: terms and data sources.** Read each site's terms on automated access. For ShopGoodwill, find where the listing page gets its data and whether that's usable without logging in. Check how each site shows ended, extended and removed listings. Record it in `docs/sites.md`, including the chosen mode. *Done-when: every site has a mode and a reason; anything unclear in the terms has been put to the user.*
+- [ ] **2. Currencies without cents.** One helper gives a currency's decimal places (from `Intl`); `formatMoney`, the alert price fields, the chart and notification text all use it. *Done-when: tests cover USD and JPY display, input (¥ rejects decimals) and round-trips; USD output is unchanged.*
+- [ ] **3. More than one site.** Remove the eBay-only assumptions, with no change in eBay behavior:
+  - a registry in `packages/adapters` per site: host, listing id from URL, canonical URL, mode;
+  - the poller groups by site + listing id and asks that site's source (`getListing`), with per-site breaker, budget and spacing in `system/poller-{site}`;
+  - visit-only items skip fetching: a due item gets its reminder check, and is marked `ended` once its end time passes;
+  - capture, manual add and notification links use the registry instead of eBay checks.
+
+  *Done-when: all existing eBay tests pass unchanged in meaning; emulator tests show one site's outage doesn't stop another, spacing is respected across runs, and a visit-only item gets its reminder and ends without a fetch.*
+- [ ] **4. Yahoo! Japan.** Fixtures (live auction, fixed price, extended, ended, removed; seller details stripped), a parser for the embedded JSON shared by the content script and the poller, save on the watch button, then manual add. *Done-when: exact-value fixture tests pass; on the real project, a saved auction updates by itself and closes with its final price, including one that auto-extended.*
+- [ ] **5. ShopGoodwill.** Same shape, using the source from step 1. Its end times need a verified time zone. If step 1 rules out polling, ship it visit-only. *Done-when: as step 4, and requests in the log are never less than 120 s apart.*
+- [ ] **6. Clearer errors + retry.** Cards show why an item stopped ("listing not found", "site didn't respond", "couldn't read the page") and when it was last updated. Retry on `stale`/`error` items clears the errors and makes them due now. *Done-when: each case is readable without the console; retry works in emulator tests.*
+- [ ] **7. Breakage warning.** Track, per site, listings that load but can't be read, from both the poller and the content script. When most recent reads fail, send one "ShopGoodwill may have changed its pages" alert a day through the Phase 4 alerts. Network errors don't count. *Done-when: a deliberately broken fixture triggers exactly one alert; an outage triggers none.*
+- [ ] **8. Stricter database rules (light).** Validate item writes: known site, that site's own URL, right types, sane text lengths. Clients can read but not write `alerts`, and can delete but not create `history`. *Done-when: rules tests cover allowed and rejected writes; every extension write path still passes under them; checked against real stored items before deploying, with the user's OK.*
+- [ ] **9. GovDeals (visit-only).** Fixtures saved from the browser, parser, save trigger. Opening a page records when it was seen, at most every 5 minutes, so the card can say "updated 3h ago". Price alerts are labelled as only checked on visits. *Done-when: saving and revisiting update the card; a reminder arrives without the page being open; nothing is requested from GovDeals in the background.*
+- [ ] **10. End-to-end + merge.** A live auction from each site next to eBay for 48 h. *Done-when: no unexplained errors in the poller log; Firestore reads and writes stay well inside the free limits; docs updated; `phase-5` merged into `main`.*
+
 ## Folder structure (planned)
 
 ```
@@ -339,7 +383,7 @@ A read-only web dashboard (view items, price history, settings) deployable to Fi
 - `chrome.identity.launchWebAuthFlow` is the correct OAuth entry point in extensions — not `signInWithPopup`. Get this working early in Phase 0; it blocks everything else.
 - DOM drift: sites update their HTML without notice, breaking selectors silently (no errors, just missing data). Treat each adapter as ongoing maintenance.
 - eBay has different HTML structures for auctions, Buy It Now, and ended listings. Test all three.
-- If a site starts blocking the poller (403s, CAPTCHAs), fall back to Apify for that site specifically while keeping the rest server-side.
+- If a site starts blocking the poller (403s, CAPTCHAs), switch it to visit-only (Phase 5). Don't work around the block.
 - Chrome Web Store review takes several days and requires a privacy policy. Don't leave this for last.
 - Google **OAuth consent-screen verification is a separate multi-day Google review** from Chrome Web Store review; an unverified app shows a scary warning to every user. Start it early, alongside the privacy policy.
 - FCM push differs between the extension and the web companion site: MV3 service-worker push is finicky and uses a different setup than web push. Don't assume one config covers both. Concretely: the Firebase Messaging JS SDK's `getToken` expects a `window`/`document` and **won't run in an MV3 service worker** — use an **offscreen document** (or self-managed `chrome.gcm` / Web Push) for the extension. Choose this approach in Phase 4; don't discover it mid-build.
