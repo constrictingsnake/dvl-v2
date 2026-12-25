@@ -14,9 +14,10 @@ const REQUEST_TIMEOUT_MS = 15_000;
  * Reads public listing pages. If Yahoo refuses, the run stops; we don't disguise
  * requests or retry around a block (CLAUDE.md, Phase 5).
  */
-function pageSource(
+function pageSource<T>(
   pageUrl: (id: string) => string,
-  parse: (html: string) => ItemData,
+  extract: (html: string) => T | null,
+  normalize: (item: T) => ItemData,
   doFetch: typeof fetch,
 ): ListingSource {
   async function read(id: string): Promise<PollResult> {
@@ -29,13 +30,18 @@ function pageSource(
     } catch (error) {
       return { kind: 'failed', message: `request failed: ${String(error)}` };
     }
-    if (status === 404 || status === 410) return { kind: 'not_found' };
     if (status === 401 || status === 403 || status === 429) {
       throw new RunError(`Yahoo refused the request: HTTP ${status}`);
     }
-    if (status !== 200) return { kind: 'failed', message: `HTTP ${status}` };
+    if (status !== 200 && status !== 404) return { kind: 'failed', message: `HTTP ${status}` };
     try {
-      return { kind: 'ok', data: parse(html) };
+      // A finished auction is served as a 404 that still has all its data, final
+      // price included, so only a 404 without a listing means it's gone.
+      const item = extract(html);
+      if (item) return { kind: 'ok', data: normalize(item) };
+      return status === 404
+        ? { kind: 'not_found' }
+        : { kind: 'failed', message: 'page has no listing' };
     } catch (error) {
       return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
     }
@@ -46,13 +52,15 @@ function pageSource(
 export const yahooAuctionSource = (doFetch: typeof fetch = fetch) =>
   pageSource(
     (id) => `https://auctions.yahoo.co.jp/jp/auction/${id}`,
-    (html) => normalizeYahooAuction(yahooAuctionFromHtml(html)),
+    yahooAuctionFromHtml,
+    normalizeYahooAuction,
     doFetch,
   );
 
 export const yahooFleaSource = (doFetch: typeof fetch = fetch) =>
   pageSource(
     (id) => `https://paypayfleamarket.yahoo.co.jp/item/${id}`,
-    (html) => normalizeYahooFlea(yahooFleaItemFromHtml(html)),
+    yahooFleaItemFromHtml,
+    normalizeYahooFlea,
     doFetch,
   );

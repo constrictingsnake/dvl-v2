@@ -17,8 +17,10 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 - [Auction guidelines](https://auctions.yahoo.co.jp/special/html/guidelines_pc.html) ban collecting other users' posted content (text and photos included) beyond what a transaction needs. Whether low-volume tracking of items you may bid on falls inside that is unclear. The detailed rules (ガイドライン細則) still need reading.
 
 - The flea market (`paypayfleamarket.yahoo.co.jp/item/<id>`) also loads without login, and its `robots.txt` allows item pages. Auctions appear there under their auction id; its own listings have ids like `z755382954`, which the auction site answers with 404.
+- ⚠️ A finished auction is **also a 404**, but the page still has all its data with `status: "closed"` and the final price. Only a 404 without a listing means it's gone.
+- Sellers can have unsold auctions relisted automatically: same id, new end time, still `open`.
 - A missing listing is a 404 on both. Shops add tax: use `taxinPrice` / `taxinBidorbuy` when present. A fixed price is listed as `bidorbuy` equal to `initPrice`.
-- `closed` (auctions) and `SOLD` (flea market) as ended statuses are assumed, not yet seen. Any other status counts as an error, never as ended.
+- `SOLD` as the flea market's ended status is assumed, not yet seen. Any other status counts as an error, never as ended.
 
 ## ShopGoodwill
 

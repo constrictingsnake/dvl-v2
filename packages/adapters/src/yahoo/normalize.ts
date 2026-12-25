@@ -37,18 +37,20 @@ function nextData(html: string): unknown {
   return JSON.parse(json);
 }
 
-export function yahooAuctionFromHtml(html: string): YahooAuction {
+/**
+ * The listing in a page, or null if the page says there is none. Throws when the
+ * page isn't what we expect at all.
+ */
+export function yahooAuctionFromHtml(html: string): YahooAuction | null {
   const props = dig(nextData(html), 'props');
   const path = ['initialState', 'item', 'detail', 'item'];
   const item = dig(props, 'pageProps', ...path) ?? dig(props, ...path);
-  if (!item) throw new Error('page has no auction');
-  return item;
+  return item ?? null;
 }
 
-export function yahooFleaItemFromHtml(html: string): YahooFleaItem {
+export function yahooFleaItemFromHtml(html: string): YahooFleaItem | null {
   const item = dig(nextData(html), 'props', 'initialState', 'itemsState', 'items', 'item');
-  if (!item) throw new Error('page has no item');
-  return item;
+  return item ?? null;
 }
 
 function yen(value: unknown, what: string): number {

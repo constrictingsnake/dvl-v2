@@ -54,6 +54,16 @@ describe('auctions', () => {
     });
   });
 
+  it('finished, with its final price', () => {
+    expect(normalizeYahooAuction(fixture('ended'))).toMatchObject({
+      ended: true,
+      listingType: 'auction_bin',
+      currentPrice: 14300,
+      buyItNowPrice: 55000,
+      bidCount: 0,
+    });
+  });
+
   it('is open until Yahoo says otherwise, even past its end time', () => {
     const past = { ...fixture('auction'), endTime: '2020-01-01T00:00:00+09:00' };
     expect(normalizeYahooAuction(past).ended).toBe(false);
@@ -85,7 +95,7 @@ it('flea market item', () => {
   expect(() => normalizeYahooFlea({ ...fixture('flea'), status: 'NEW_THING' })).toThrow(/status/);
 });
 
-it('finds the data in the page, and throws when it is gone', () => {
+it('finds the listing in the page, and tells "no listing" from "not our page"', () => {
   const item = fixture('auction');
   expect(yahooAuctionFromHtml(page({ initialState: { item: { detail: { item } } } }))).toEqual(
     item,
@@ -94,5 +104,5 @@ it('finds the data in the page, and throws when it is gone', () => {
     yahooFleaItemFromHtml(page({ initialState: { itemsState: { items: { item } } } })),
   ).toEqual(item);
   expect(() => yahooAuctionFromHtml('<html></html>')).toThrow();
-  expect(() => yahooAuctionFromHtml(page({}))).toThrow();
+  expect(yahooAuctionFromHtml(page({}))).toBeNull();
 });
