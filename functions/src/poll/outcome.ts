@@ -3,6 +3,7 @@ import type { Item, ItemData, ItemHistory } from '@dvl/firebase/types';
 import { normalizeEbayApi } from '@dvl/adapters/ebay/normalizeApi';
 import type { ListingResult } from '../ebay/client';
 import { ERROR_AFTER_FAILURES, HISTORY_RETENTION_DAYS, STALE_AFTER_FAILURES } from '../limits';
+import { planAlerts, type NewAlert } from './alerts';
 import { nextPollMs, retryMs } from './schedule';
 
 const TRANSIENT_RETRY_MS = 5 * 60_000;
@@ -23,6 +24,7 @@ export function parseResult(result: ListingResult, nowMs: number): PollResult {
 export interface ItemWrite {
   patch: Partial<Item>;
   history: ItemHistory | null;
+  alerts: NewAlert[];
 }
 
 /** Listing fields that differ from what's stored. Never touches user config. */
@@ -62,7 +64,12 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
       if (stored.lastError !== null) patch.lastError = null;
       patch.nextPollAt = data.ended
         ? null
-        : Timestamp.fromMillis(nextPollMs(nowMs, data.endTimeMs));
+        : Timestamp.fromMillis(
+            nextPollMs(nowMs, data.endTimeMs, stored.notify?.minutesBefore ?? null),
+          );
+
+      const { alerts, state } = planAlerts({ ...stored, ...patch }, nowMs);
+      if (state) patch.notificationState = state;
 
       // The first poll always records, so every item's history has a start.
       const record = stored.lastPolled === null || 'currentPrice' in patch || 'bidCount' in patch;
@@ -76,6 +83,7 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
               expireAt: Timestamp.fromMillis(nowMs + HISTORY_RETENTION_DAYS * DAY_MS),
             }
           : null,
+        alerts,
       };
     }
 
@@ -91,6 +99,7 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
           nextPollAt: null,
         },
         history: null,
+        alerts: [],
       };
     }
 
@@ -98,6 +107,7 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
       return {
         patch: { ...polled, nextPollAt: Timestamp.fromMillis(nowMs + TRANSIENT_RETRY_MS) },
         history: null,
+        alerts: [],
       };
 
     case 'failed': {
@@ -111,7 +121,7 @@ export function planItemWrite(stored: Item, result: PollResult, nowMs: number): 
       };
       if (giveUp) patch.status = 'error';
       else if (failures >= STALE_AFTER_FAILURES) patch.status = 'stale';
-      return { patch, history: null };
+      return { patch, history: null, alerts: [] };
     }
   }
 }

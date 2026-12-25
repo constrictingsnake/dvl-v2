@@ -16,6 +16,15 @@ it('deletes only expired history, including leftovers of removed items', async (
   expect((await history.get()).docs.map((d) => d.id)).toEqual(['new']);
 });
 
+it('deletes alerts older than a week', async () => {
+  await db.doc('users/a').set({});
+  const alerts = db.collection('users/a/alerts');
+  await alerts.doc('old').set({ createdAt: ts(NOW - 7 * 24 * HOUR) });
+  await alerts.doc('new').set({ createdAt: ts(NOW - 6 * 24 * HOUR) });
+  await runMaintenance(db, NOW);
+  expect((await alerts.get()).docs.map((d) => d.id)).toEqual(['new']);
+});
+
 it('runs once a day', async () => {
   expect(await runMaintenance(db, NOW)).not.toBeNull();
   expect(await runMaintenance(db, NOW + 23 * HOUR)).toBeNull();

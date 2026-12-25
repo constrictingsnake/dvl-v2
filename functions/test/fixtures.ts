@@ -42,9 +42,10 @@ export function item(overrides: Partial<Item> = {}): Item {
     nextPollAt: ts(NOW - MINUTE),
     consecutiveErrorCount: 0,
     lastError: null,
+    maxBid: null,
     notify: {
       onOutbid: true,
-      minutesBefore: 5,
+      minutesBefore: null,
       priceThreshold: null,
       priceThresholdDirection: null,
     },

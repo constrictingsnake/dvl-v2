@@ -20,6 +20,15 @@ describe('nextPollMs', () => {
     expect(nextPollMs(NOW, end) - NOW).toBe(wait);
   });
 
+  it.each([
+    ['stops a minute before the reminder', 3 * 24 * HOUR, 71 * 60, HOUR - MINUTE],
+    ['ignores a reminder further away than the normal check', 3 * 24 * HOUR, 60, 6 * HOUR],
+    ['ignores a reminder already passed', 5 * MINUTE, 10, MINUTE],
+    ['keeps the 1 min floor', 30 * MINUTE, 28, MINUTE],
+  ])('reminder: %s', (_name, remaining, minutes, wait) => {
+    expect(nextPollMs(NOW, NOW + remaining, minutes) - NOW).toBe(wait);
+  });
+
   it('stays under the daily per-item ceiling through the final 24 hours', () => {
     const end = NOW + 24 * HOUR - 1;
     let polls = 0;

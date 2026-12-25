@@ -13,19 +13,24 @@ const bookkeeping = { lastPolled: ts(NOW), nextPollAt: ts(NOW + 6 * HOUR) };
 describe('planItemWrite: ok', () => {
   it('unchanged writes bookkeeping only, despite image and sub-second differences', () => {
     const result = ok({ endTimeMs: listing.endTimeMs! + 900 });
-    expect(planItemWrite(item(), result, NOW)).toEqual({ patch: bookkeeping, history: null });
+    expect(planItemWrite(item(), result, NOW)).toEqual({
+      patch: bookkeeping,
+      history: null,
+      alerts: [],
+    });
   });
 
   it('a price or bid change writes those fields plus history', () => {
     expect(planItemWrite(item(), ok({ currentPrice: 1500, bidCount: 2 }), NOW)).toEqual({
       patch: { ...bookkeeping, currentPrice: 1500, bidCount: 2 },
       history: { price: 1500, bidCount: 2, recordedAt: ts(NOW), expireAt: ts(NOW + 2160 * HOUR) },
+      alerts: [],
     });
   });
 
   it('a title change alone adds no history', () => {
     const write = planItemWrite(item(), ok({ title: 'New' }), NOW);
-    expect(write).toEqual({ patch: { ...bookkeeping, title: 'New' }, history: null });
+    expect(write).toEqual({ patch: { ...bookkeeping, title: 'New' }, history: null, alerts: [] });
   });
 
   it('hydrates a pending item and starts its history', () => {
@@ -99,7 +104,7 @@ describe('planItemWrite: problems', () => {
 });
 
 it('never writes user-owned fields', () => {
-  const owned = ['bidStatus', 'notify', 'notificationState', 'group', 'addedVia', 'createdAt'];
+  const owned = ['bidStatus', 'notify', 'group', 'addedVia', 'createdAt'];
   const results: PollResult[] = [
     ok({ title: 'n', currentPrice: 5, ended: true, bidStatus: 'outbid' }),
     { kind: 'not_found' },

@@ -149,6 +149,54 @@ describe('writes', () => {
   });
 });
 
+describe('alerts', () => {
+  const alerts = async (uid = 'alice') =>
+    (await db.collection(`users/${uid}/alerts`).get()).docs.map((d) => d.data());
+  const watching = () =>
+    item({ notify: { ...item().notify, priceThreshold: 1200, priceThresholdDirection: 'above' } });
+
+  it('writes one alert, to the right user, however often it polls', async () => {
+    await ref().set(watching());
+    await ref(ID, 'bob').set(item());
+    await run(fakeEbay());
+    await run(fakeEbay(), NOW + 7 * HOUR);
+    expect(await alerts('bob')).toEqual([]);
+    expect(await alerts()).toEqual([
+      {
+        type: 'price',
+        itemId: `ebay-${ID}`,
+        title: 'Boots',
+        url: url(ID),
+        price: 1500,
+        currency: 'USD',
+        endTime: ts(NOW + 48 * HOUR),
+        relevantUntil: ts(NOW + 48 * HOUR),
+        createdAt: expect.anything(),
+      },
+    ]);
+  });
+
+  it('overlapping runs send once', async () => {
+    await ref().set(watching());
+    const ebay = fakeEbay();
+    await Promise.all([run(ebay), run(ebay)]);
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it('an edit mid-run holds the alert back until the retry', async () => {
+    await ref().set(watching());
+    await run(
+      fakeEbay(async (id) => {
+        await ref().update({ group: 'x' });
+        return { kind: 'ok', item: live(id, '15.00') };
+      }),
+    );
+    expect(await alerts()).toEqual([]);
+    await run(fakeEbay(), NOW + MINUTE);
+    expect(await alerts()).toHaveLength(1);
+  });
+});
+
 describe('untrusted item docs', () => {
   it('rejects an answer about a different listing', async () => {
     await ref().set(item());

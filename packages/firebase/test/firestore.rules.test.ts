@@ -75,4 +75,10 @@ describe('firestore.rules — per-user access', () => {
     const unauthDb = testEnv.unauthenticatedContext().firestore();
     await assertFails(setDoc(doc(unauthDb, 'users', ALICE), { displayName: 'Alice' }));
   });
+
+  it('keeps alerts private to their owner', async () => {
+    const path = `users/${ALICE}/alerts/a1`;
+    await assertSucceeds(getDoc(doc(testEnv.authenticatedContext(ALICE).firestore(), path)));
+    await assertFails(getDoc(doc(testEnv.authenticatedContext(BOB).firestore(), path)));
+  });
 });

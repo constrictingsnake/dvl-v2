@@ -1,4 +1,9 @@
-import { Timestamp, type Firestore, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import {
+  FieldValue,
+  Timestamp,
+  type Firestore,
+  type QueryDocumentSnapshot,
+} from 'firebase-admin/firestore';
 import type { Item } from '@dvl/firebase/types';
 import { ebayListingIdFromUrl } from '@dvl/adapters/ebay/identity';
 import { EbayRunError, type EbayClient, type ListingResult } from '../ebay/client';
@@ -70,7 +75,8 @@ export async function runPoll({ db, ebay, now = Date.now }: PollDeps): Promise<P
       const later = { nextPollAt: Timestamp.fromMillis(startMs + HOUR_MS) };
       for (const listing of listings) {
         if (wanted.includes(listing)) continue;
-        for (const doc of listing.docs) writes.push([doc, { patch: later, history: null }]);
+        for (const doc of listing.docs)
+          writes.push([doc, { patch: later, history: null, alerts: [] }]);
       }
     }
     wanted.sort((a, b) => urgency(a, startMs) - urgency(b, startMs));
@@ -185,6 +191,7 @@ function checkIdentity(listing: Listing, result: ListingResult): ListingResult {
 const giveUp = (): ItemWrite => ({
   patch: { status: 'error', lastError: 'not a trackable listing', nextPollAt: null },
   history: null,
+  alerts: [],
 });
 
 /** A hand-edited doc can have fields of the wrong type; stop polling that one. */
@@ -197,18 +204,27 @@ function planSafely(doc: QueryDocumentSnapshot, result: PollResult, nowMs: numbe
 }
 
 /**
- * Write one item and its history together, only if the doc is untouched since
+ * Write one item, its history and its alerts together, only if the doc is untouched since
  * we read it. Returns false if a capture, edit or removal got there first; the
- * item (if it still exists) stays due and is retried next run.
+ * item (if it still exists) stays due and is retried next run. All-or-nothing is
+ * also what keeps an alert from being sent twice or lost.
  */
 async function applyWrite(
   db: Firestore,
   doc: QueryDocumentSnapshot,
-  { patch, history }: ItemWrite,
+  { patch, history, alerts }: ItemWrite,
 ): Promise<boolean> {
   const batch = db.batch();
   batch.update(doc.ref, { ...patch }, { lastUpdateTime: doc.updateTime });
   if (history) batch.create(doc.ref.collection('history').doc(), history);
+  for (const alert of alerts) {
+    // users/{uid}/items/{itemId} -> users/{uid}/alerts
+    batch.create(doc.ref.parent.parent!.collection('alerts').doc(), {
+      ...alert,
+      itemId: doc.id,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
   try {
     await batch.commit();
     return true;

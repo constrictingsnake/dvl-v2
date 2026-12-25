@@ -92,6 +92,7 @@ export async function createPendingItem(uid: string, url: string): Promise<void>
       nextPollAt: serverTimestamp(), // due now; the poller's query skips nulls
       consecutiveErrorCount: 0,
       lastError: null,
+      maxBid: null,
       notify: userSnap.data()?.defaultNotify ?? {
         onOutbid: false,
         minutesBefore: null,

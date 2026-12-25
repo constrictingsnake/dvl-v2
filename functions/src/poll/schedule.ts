@@ -10,9 +10,30 @@ const MAX_RETRY_MS = 60 * 60_000;
 /** Wait this long after close so the final poll sees the settled price. */
 const AFTER_CLOSE_MS = 30_000;
 
-/** When to next poll a healthy item. endMs null = no end time (BIN). */
-export function nextPollMs(nowMs: number, endMs: number | null): number {
+/**
+ * How far before the requested time an ending-soon alert may go out. Polling
+ * this much early absorbs the up-to-a-minute wait for the next run.
+ */
+export const REMINDER_LEAD_MS = 60_000;
+
+/**
+ * When to next poll a healthy item. endMs null = no end time (BIN). With a
+ * reminder set, never sleeps past the moment it's due.
+ */
+export function nextPollMs(
+  nowMs: number,
+  endMs: number | null,
+  reminderMinutes: number | null = null,
+): number {
   if (endMs === null) return nowMs + MAX_MS;
+  const next = nextByInterval(nowMs, endMs);
+  if (!reminderMinutes) return next;
+  const reminderAt = endMs - reminderMinutes * 60_000 - REMINDER_LEAD_MS;
+  if (reminderAt <= nowMs || reminderAt >= next) return next;
+  return Math.max(reminderAt, nowMs + MIN_MS);
+}
+
+function nextByInterval(nowMs: number, endMs: number): number {
   const remainingSeconds = (endMs - nowMs) / 1000;
   const tier = ADAPTIVE_POLL_SCHEDULE.find((t) => remainingSeconds < t.endsWithinSeconds);
   const interval = Math.min(Math.max((tier?.intervalSeconds ?? 0) * 1000, MIN_MS), MAX_MS);
