@@ -29,6 +29,6 @@ export async function saveAlertSettings(id: string, next: tracking.AlertSettings
 }
 
 /** If this doesn't get through, the item is still due and the next minute picks it up. */
-function checkSoon(): void {
+export function checkSoon(): void {
   void browser.runtime.sendMessage({ type: 'check:now' }).catch(() => {});
 }

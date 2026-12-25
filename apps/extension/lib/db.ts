@@ -7,6 +7,7 @@ import {
   type IDBPTransaction,
   type StoreNames,
 } from 'idb';
+import type { Site } from '@dvl/adapters';
 import type { Alert, Item, PricePoint } from '@dvl/core';
 
 interface Schema extends DBSchema {
@@ -32,6 +33,9 @@ export type Db = IDBPDatabase<Schema>;
 const NAME = 'auction-tracker';
 /** Released versions must keep opening: add an `if (from < n)` block, never edit an old one. */
 const VERSION = 1;
+
+/** Where a site's state lives in `values`. */
+export const siteKey = (site: Site) => `site:${site}`;
 
 let opening: Promise<Db> | null = null;
 

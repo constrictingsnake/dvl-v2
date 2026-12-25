@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-import { REMINDER_OPTIONS, saveDefaultReminder, subscribeToDefaultReminder } from '@/lib/settings';
 import { useAppStore } from '@/store/useAppStore';
 import type { SortKey, StatusFilter } from '@/store/useAppStore';
 import type { ItemStatus } from '@dvl/core';
@@ -17,9 +15,6 @@ export function DashboardToolbar() {
   const setSort = useAppStore((s) => s.setSort);
   const statusFilter = useAppStore((s) => s.statusFilter);
   const setStatusFilter = useAppStore((s) => s.setStatusFilter);
-  const [reminder, setReminder] = useState<number | null>(null);
-
-  useEffect(() => subscribeToDefaultReminder(setReminder), []);
 
   return (
     <div className="flex items-center gap-4">
@@ -50,22 +45,6 @@ export function DashboardToolbar() {
         {STATUSES.map((s) => (
           <option key={s} value={s}>
             {s.toUpperCase()}
-          </option>
-        ))}
-      </select>
-
-      <select
-        className={selectCls}
-        title="Reminder for newly added items"
-        value={reminder ?? ''}
-        onChange={(e) =>
-          void saveDefaultReminder(e.target.value === '' ? null : Number(e.target.value))
-        }
-      >
-        <option value="">NEW ITEMS · NO REMINDER</option>
-        {REMINDER_OPTIONS.map((m) => (
-          <option key={m} value={m}>
-            NEW ITEMS · REMIND {m} MIN BEFORE
           </option>
         ))}
       </select>

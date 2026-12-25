@@ -16,7 +16,7 @@ import {
   type SiteState,
 } from '@dvl/core';
 import { listingFromUrl, type Site } from '@dvl/adapters';
-import { change, getDb } from './db';
+import { change, getDb, siteKey } from './db';
 import { dueItems, saveCheck } from './tracking';
 
 const HOUR_MS = 60 * 60_000;
@@ -49,18 +49,16 @@ export async function runChecks(deps: CheckDeps): Promise<Partial<Record<Site, R
   return Object.fromEntries(await Promise.all(runs));
 }
 
-const stateKey = (site: Site) => `site:${site}`;
-
 export const readSite = async (site: Site): Promise<SiteState> => ({
   ...NEW_SITE,
-  ...((await (await getDb()).get('values', stateKey(site))) as Partial<SiteState> | undefined),
+  ...((await (await getDb()).get('values', siteKey(site))) as Partial<SiteState> | undefined),
 });
 
 const updateSite = (site: Site, update: (state: SiteState) => SiteState) =>
   change(['values'], async (tx) => {
     const values = tx.objectStore('values');
-    const saved = (await values.get(stateKey(site))) as Partial<SiteState> | undefined;
-    await values.put(update({ ...NEW_SITE, ...saved }), stateKey(site));
+    const saved = (await values.get(siteKey(site))) as Partial<SiteState> | undefined;
+    await values.put(update({ ...NEW_SITE, ...saved }), siteKey(site));
   });
 
 /** Sort key: when the listing closes. New items count as "within the hour". */

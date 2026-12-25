@@ -1,3 +1,4 @@
+import { EbayKeysNotice } from '@/components/EbayKeysNotice';
 import { TrackPageButton } from '@/components/TrackPageButton';
 import { useAppStore } from '@/store/useAppStore';
 import { useItemsSync } from '@/lib/useItemsSync';
@@ -40,6 +41,7 @@ export default function App() {
       </button>
 
       <TrackPageButton />
+      <EbayKeysNotice className="border-t border-neutral-900 px-5 py-3.5 leading-relaxed" />
 
       {error && (
         <p className="border-t border-neutral-900 px-5 py-3.5 font-mono text-[10px] text-neutral-900">

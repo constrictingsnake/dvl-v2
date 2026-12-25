@@ -1,19 +1,22 @@
-import type { EbayToken } from '@dvl/core';
-import { announce, change, getDb, watch } from './db';
+import type { EbayToken, SiteState } from '@dvl/core';
+import { announce, change, getDb, siteKey, watch } from './db';
 
 export const REMINDER_OPTIONS = [5, 10, 15, 30, 60] as const;
 
-const REMINDER = 'defaultReminder';
+export const DEFAULT_REMINDER = 'defaultReminder';
 const FIRST_REMINDER = 10;
 
 /** Minutes before the end that newly added items remind at; null = off. */
 export async function readDefaultReminder(): Promise<number | null> {
-  const saved = (await (await getDb()).get('values', REMINDER)) as number | null | undefined;
+  const saved = (await (await getDb()).get('values', DEFAULT_REMINDER)) as
+    | number
+    | null
+    | undefined;
   return saved === undefined ? FIRST_REMINDER : saved;
 }
 
 export async function saveDefaultReminder(minutes: number | null): Promise<void> {
-  await (await getDb()).put('values', minutes, REMINDER);
+  await (await getDb()).put('values', minutes, DEFAULT_REMINDER);
   announce('settings');
 }
 
@@ -38,9 +41,15 @@ export async function saveEbayKeys(keys: EbayKeys | null): Promise<void> {
     if (keys) await values.put(keys, EBAY_KEYS);
     else await values.delete(EBAY_KEYS);
     await values.delete(EBAY_TOKEN); // it belongs to the old keys
+    // The old keys may have got eBay paused. Today's call count stays.
+    const state = (await values.get(siteKey('ebay'))) as SiteState | undefined;
+    if (state) await values.put({ ...state, failures: 0, pausedUntil: 0 }, siteKey('ebay'));
   });
   announce('settings');
 }
+
+export const subscribeToEbayKeys = (onChange: (keys: EbayKeys | null) => void) =>
+  watch('settings', readEbayKeys, onChange);
 
 /** eBay's login token, kept because the worker that uses it restarts all the time. */
 export const ebayTokens = {
