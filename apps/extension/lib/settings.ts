@@ -43,9 +43,14 @@ export async function saveEbayKeys(keys: EbayKeys | null): Promise<void> {
     await values.delete(EBAY_TOKEN); // it belongs to the old keys
     // The old keys may have got eBay paused. Today's call count stays.
     const state = (await values.get(siteKey('ebay'))) as SiteState | undefined;
-    if (state) await values.put({ ...state, failures: 0, pausedUntil: 0 }, siteKey('ebay'));
+    if (state)
+      await values.put(
+        { ...state, failures: 0, pausedUntil: 0, keysRefused: false },
+        siteKey('ebay'),
+      );
   });
   announce('settings');
+  announce('sites');
 }
 
 export const subscribeToEbayKeys = (onChange: (keys: EbayKeys | null) => void) =>

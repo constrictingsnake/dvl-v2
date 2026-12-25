@@ -12,6 +12,8 @@ export interface SiteState {
   pausedUntil: number;
   /** Listings we couldn't make sense of since the last one we could. */
   unreadable: string[];
+  /** The user's keys were turned down, and nothing has worked since. */
+  keysRefused: boolean;
 }
 
 export const NEW_SITE: SiteState = {
@@ -22,6 +24,7 @@ export const NEW_SITE: SiteState = {
   lastFailure: null,
   pausedUntil: 0,
   unreadable: [],
+  keysRefused: false,
 };
 
 /** eBay's quota resets at midnight Pacific. The other sites have none, so any day does. */
@@ -49,6 +52,7 @@ export interface RunReport {
   failure: string | null;
   /** Pause now instead of after several failed runs. */
   outage: boolean;
+  badKeys: boolean;
   readAny: boolean;
   unreadable: string[];
 }
@@ -60,12 +64,16 @@ export function afterRun(state: SiteState, report: RunReport, now: number): Site
         0,
         SITE_CHANGED_AFTER_LISTINGS,
       );
-  if (report.failure === null) return { ...state, unreadable, failures: 0, pausedUntil: 0 };
+  if (report.failure === null) {
+    return { ...state, unreadable, failures: 0, pausedUntil: 0, keysRefused: false };
+  }
   const failures = state.failures + 1;
   const pause = report.outage || failures >= SITE_PAUSE.consecutiveFailures;
   return {
     ...state,
     unreadable,
+    // Losing the connection later doesn't make refused keys good again.
+    keysRefused: report.badKeys || (state.keysRefused && !report.readAny),
     failures,
     lastFailure: report.failure.slice(0, 200),
     pausedUntil: pause ? now + SITE_PAUSE.seconds * 1000 : 0,

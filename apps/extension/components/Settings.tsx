@@ -68,13 +68,18 @@ function EbayKeysSettings() {
   async function test(saved: EbayKeys) {
     setBusy(true);
     setNote(null);
-    setNote((await ebayKeysProblem(saved)) ?? 'These keys work');
+    const problem = await ebayKeysProblem(saved);
+    if (!problem) {
+      await saveEbayKeys(saved); // ends any pause from when eBay refused them
+      checkSoon();
+    }
+    setNote(problem ?? 'These keys work');
     setBusy(false);
   }
 
   return (
     <div>
-      <p>Your keys are saved in this browser. eBay listings are being checked.</p>
+      <p>Your keys are saved in this browser and used to check eBay listings.</p>
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <button className={buttonCls} disabled={busy} onClick={() => void test(keys)}>
           {busy ? 'Testing…' : 'Test my keys'}

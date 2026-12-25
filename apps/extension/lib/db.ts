@@ -100,7 +100,7 @@ export async function closeDb(): Promise<void> {
 }
 
 // IndexedDB doesn't tell other pages about changes, so writers announce them.
-type Topic = 'items' | 'settings';
+type Topic = 'items' | 'settings' | 'sites';
 const CHANNEL = 'auction-tracker';
 
 /** Call only after the transaction is done, or listeners read the old data. */

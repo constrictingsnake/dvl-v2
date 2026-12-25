@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -7,13 +8,15 @@ import {
   RunError,
   SITE_LIMITS,
   SITE_PAUSE,
-  siteSeemsChanged,
+  createEbayClient,
+  ebaySource,
+  yahooAuctionSource,
   type Item,
   type ListingSource,
   type PollResult,
 } from '@dvl/core';
 import type { Site } from '@dvl/adapters';
-import { oneAtATime, readSite, runChecks, type CheckDeps } from '../lib/check-loop';
+import { oneAtATime, readSite, readTroubles, runChecks, type CheckDeps } from '../lib/check-loop';
 import { closeDb, getDb } from '../lib/db';
 import { cleanUp } from '../lib/housekeeping';
 import { alertText, notificationId, showAlerts, urlFromNotificationId } from '../lib/notify';
@@ -323,7 +326,7 @@ describe('when things go wrong', () => {
     const only = async (n: number) => {
       for (const i of [1, 2, 3]) await patch(i, { nextPollAt: i === n ? clock : null });
     };
-    const changed = async () => siteSeemsChanged(await readSite('ebay'));
+    const changed = async () => (await readTroubles()).length > 0;
     await only(1);
     await run({ ebay: garbled });
     await only(1);
@@ -338,6 +341,55 @@ describe('when things go wrong', () => {
     await only(3);
     await run({ ebay: fake('ebay').source });
     expect(await changed()).toBe(false);
+  });
+});
+
+describe('what the user is told', () => {
+  const html = (item: object) =>
+    `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: { pageProps: { initialState: { item: { detail: { item } } } } },
+    })}</script>`;
+  const yahoo = (body: string, status = 200) =>
+    yahooAuctionSource((async () => new Response(body, { status })) as typeof fetch);
+
+  it('a real Yahoo page with a field gone shows as changed; an outage does not', async () => {
+    for (const n of [1, 2]) await addItem(link('yahoo', legacy(n)), NOW);
+    await run({ yahoo: yahoo('', 503) });
+    expect(await readTroubles()).toEqual([]);
+    const page = JSON.parse(
+      readFileSync(
+        new URL('../../../packages/adapters/fixtures/yahoo-auction.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    delete page.title;
+    clock += HOUR;
+    await run({ yahoo: yahoo(html(page)) });
+    expect(await readTroubles()).toEqual([{ site: 'yahoo', kind: 'changed' }]);
+  });
+
+  it('keys eBay stopped accepting, until they work or are replaced', async () => {
+    await seed(1);
+    const ebay = (status: number) =>
+      ebaySource(
+        createEbayClient({
+          clientId: 'a',
+          clientSecret: 'b',
+          fetch: (async () => new Response('{}', { status })) as typeof fetch,
+        }),
+      );
+    for (const status of [429, 503]) await run({ ebay: ebay(status) });
+    expect(await readTroubles()).toEqual([]);
+    const refused = [{ site: 'ebay', kind: 'keys refused' }];
+    await run({ ebay: ebay(401) });
+    expect(await readTroubles()).toEqual(refused);
+    await run({ ebay: ebay(503) }); // proves nothing about the keys
+    expect(await readTroubles()).toEqual(refused);
+    await saveEbayKeys({ clientId: 'c', clientSecret: 'd' });
+    expect(await readTroubles()).toEqual([]);
+    await run({ ebay: ebay(401) });
+    await run({ ebay: fake('ebay').source });
+    expect(await readTroubles()).toEqual([]);
   });
 });
 

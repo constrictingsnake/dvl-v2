@@ -17,7 +17,14 @@ export type ListingResult =
   | { kind: 'failed'; message: string; noAnswer?: true };
 
 /** Credentials or quota problem. */
-export class EbayRunError extends RunError {}
+export class EbayRunError extends RunError {
+  constructor(
+    message: string,
+    override readonly badKeys = false,
+  ) {
+    super(message);
+  }
+}
 
 export interface EbayClient {
   /** Look one listing up by its /itm/ number. `calls` is the quota it used. */
@@ -89,7 +96,10 @@ export function createEbayClient(options: {
     } catch (error) {
       throw new EbayRunError(`token request failed: ${String(error)}`);
     }
-    if (!res.ok) throw new EbayRunError(`token request failed: HTTP ${res.status}`);
+    if (!res.ok) {
+      const badKeys = res.status === 400 || res.status === 401;
+      throw new EbayRunError(`token request failed: HTTP ${res.status}`, badKeys);
+    }
     const body = (await res.json()) as { access_token?: string; expires_in?: number };
     if (!body.access_token || !body.expires_in) throw new EbayRunError('malformed token response');
     token = {
@@ -122,7 +132,7 @@ export function createEbayClient(options: {
         continue;
       }
       if (status === 401 || status === 403 || status === 429) {
-        throw new EbayRunError(`eBay refused the request: HTTP ${status}`);
+        throw new EbayRunError(`eBay refused the request: HTTP ${status}`, status !== 429);
       }
       return { status, body };
     }

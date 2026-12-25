@@ -9,6 +9,7 @@ import {
   RunError,
   SITE_LIMITS,
   SITE_PAUSE,
+  siteSeemsChanged,
   waitBeforeCall,
   type Item,
   type ListingSource,
@@ -16,7 +17,7 @@ import {
   type SiteState,
 } from '@dvl/core';
 import { listingFromUrl, type Site } from '@dvl/adapters';
-import { change, getDb, siteKey } from './db';
+import { announce, change, getDb, siteKey, watch } from './db';
 import { dueItems, saveCheck } from './tracking';
 
 const HOUR_MS = 60 * 60_000;
@@ -61,6 +62,27 @@ const updateSite = (site: Site, update: (state: SiteState) => SiteState) =>
     await values.put(update({ ...NEW_SITE, ...saved }), siteKey(site));
   });
 
+export interface SiteTrouble {
+  site: Site;
+  kind: 'changed' | 'keys refused';
+}
+
+/** Trouble with a whole site that the user should know about. */
+export async function readTroubles(): Promise<SiteTrouble[]> {
+  const sites = Object.keys(SITE_LIMITS) as Site[];
+  const found = await Promise.all(
+    sites.map(async (site): Promise<SiteTrouble[]> => {
+      const state = await readSite(site);
+      if (state.keysRefused) return [{ site, kind: 'keys refused' }];
+      return siteSeemsChanged(state) ? [{ site, kind: 'changed' }] : [];
+    }),
+  );
+  return found.flat();
+}
+
+export const subscribeToTroubles = (onChange: (troubles: SiteTrouble[]) => void) =>
+  watch('sites', readTroubles, onChange);
+
 /** Sort key: when the listing closes. New items count as "within the hour". */
 const urgency = (item: Item, now: number) =>
   item.endTime ?? (item.status === 'pending' ? now + HOUR_MS : Infinity);
@@ -99,6 +121,7 @@ async function checkSite(
   let failure: string | null = null;
   let lookups = 0;
   let readAny = false;
+  let badKeys = false;
   const failed: { item: Item; result: PollResult & { kind: 'failed' }; askedAt: number }[] = [];
 
   const work = async () => {
@@ -122,6 +145,7 @@ async function checkSite(
         }
       } catch (e) {
         // Refused, or the database failed: either way, going on won't help.
+        badKeys ||= e instanceof RunError && e.badKeys;
         failure ??= e instanceof Error ? e.message : String(e);
       }
     }
@@ -136,7 +160,10 @@ async function checkSite(
   else for (const { item, result, askedAt } of failed) await save(item, result, askedAt);
 
   const unreadable = failed.filter((f) => f.result.unreadable).map((f) => f.item.id);
-  await updateSite(site, (s) => afterRun(s, { failure, outage, readAny, unreadable }, now()));
+  await updateSite(site, (s) =>
+    afterRun(s, { failure, outage, badKeys, readAny, unreadable }, now()),
+  );
+  announce('sites');
   return failure === null ? 'ok' : 'failed';
 }
 

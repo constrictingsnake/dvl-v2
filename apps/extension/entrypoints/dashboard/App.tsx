@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AddItemForm } from '@/components/AddItemForm';
 import { DashboardToolbar } from '@/components/DashboardToolbar';
-import { EbayKeysNotice } from '@/components/EbayKeysNotice';
+import { Notices } from '@/components/Notices';
 import { ItemList } from '@/components/ItemList';
 import { Settings } from '@/components/Settings';
 import { useItemsSync } from '@/lib/useItemsSync';
@@ -50,7 +50,7 @@ export default function App() {
             <AddItemForm />
           </div>
 
-          <EbayKeysNotice className="flex-none border-b-2 border-neutral-900 px-10 py-3" />
+          <Notices className="flex-none border-b-2 border-neutral-900 px-10 py-3" />
 
           <div className="flex-none border-b-2 border-neutral-900 px-10 py-5">
             <DashboardToolbar />
