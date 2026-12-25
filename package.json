@@ -10,7 +10,7 @@
     "format:check": "prettier --check .",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "emulators:start": "firebase emulators:start",
+    "emulators:start": "pnpm --filter @dvl/functions build && firebase emulators:start",
     "emulators:exec": "firebase emulators:exec"
   },
   "devDependencies": {

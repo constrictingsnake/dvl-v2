@@ -13,6 +13,15 @@
       "enabled": true,
       "port": 4000
     },
-    "singleProjectMode": true
+    "singleProjectMode": true,
+    "functions": {
+      "port": 5001
+    }
+  },
+  "functions": {
+    "source": "functions/dist",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", "*.local"],
+    "predeploy": ["pnpm --filter @dvl/functions build"]
   }
 }
