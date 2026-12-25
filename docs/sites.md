@@ -7,7 +7,7 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 | eBay | Polled | Official Browse API (`docs/ebay-browse-api.md`) |
 | Yahoo! Japan | Polled, slowly | No explicit scraping ban found, but one clause is unclear; the user accepted that on 2026-12-24 |
 | ShopGoodwill | Not supported (dropped 2026-12-25) | Terms ban scripts **and browser extensions** without permission |
-| GovDeals | Visit-only, pending its terms | Refuses background requests; terms not read yet |
+| GovDeals | Not supported (dropped 2026-12-25) | Agreement bans storing listing data, and bots or similar tools |
 
 ## Yahoo! Japan Auctions
 
@@ -29,7 +29,11 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 
 ## GovDeals
 
-- Every scripted request got a 403, `robots.txt` included. Its terms couldn't be read that way; read them in a browser before building.
+- Every scripted request got a 403, `robots.txt` included.
+- User Agreement effective 2026-09-17 (same one for AllSurplus and Liquidation.com), pasted by the user:
+  - §2 bans "spiders, crawlers, robots or any other similar means" and "data-mining activities".
+  - Appendix D: users may not "record, store, duplicate, reproduce" listing data, nor access the site to develop a product with "substantially similar" features.
+- Storing a price is what a tracker does, so reading pages in the user's own browser doesn't solve it. Supporting it would need their written permission.
 
 ## Yahoo! Japan proxies (Buyee, ZenMarket, …)
 
