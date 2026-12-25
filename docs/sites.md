@@ -12,7 +12,7 @@ Checked 2026-12-24 from the Mac, with a few plain requests per site. This is our
 ## eBay
 
 - [User Agreement](https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259), read 2026-12-25: no "robot, spider, scraper, data mining tools, data gathering and extraction tools, or other automated means" to access its services without permission. The Browse API is the permitted way in.
-- ⚠️ `ebay.content.ts` reads listing pages, in both versions, so it likely falls under that. Taking only the listing number from the address and getting the rest from the API would avoid it.
+- So the extension doesn't read eBay pages (it did until 2026-12-25). A watch-button click sends the page's address, and the API supplies the rest.
 - API License Agreement: keys may not be shared with third parties, so each person needs their own.
 
 ## Yahoo! Japan Auctions

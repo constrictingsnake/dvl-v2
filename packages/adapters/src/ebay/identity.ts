@@ -2,7 +2,7 @@
 // (the /itm/<digits> path segment) — URLs for the same listing vary wildly
 // (SEO slugs, tracking params, the legacy ?item= query form), so dedupe keys on
 // the id, never the raw URL. Both write paths (manual add in createPendingItem,
-// capture in upsertCapturedItem) derive the same deterministic doc id from this,
+// watch clicks in saveFromPage) derive the same deterministic doc id from this,
 // which is what makes save-vs-paste dedupe a simple transactional get().
 
 /**

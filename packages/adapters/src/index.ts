@@ -1,10 +1,6 @@
-// Shared site adapter configs and selector maps.
-export { SELECTORS, type SiteSelectors } from './selectors';
+// Which listing a link points at, and how a save is detected. Reading listing
+// data has its own entry points (ebay/normalizeApi, yahoo/normalize).
 export { listingFromUrl, type ListingRef } from './sites';
 export { itemDocId } from './itemDocId';
-
-// eBay adapter (content-script flavor; the Phase 3 poller maps Browse API JSON)
 export { ebayListingIdFromUrl, canonicalEbayUrl } from './ebay/identity';
-export { EBAY_SELECTORS } from './ebay/selectors';
-export { EBAY_TRIGGER } from './ebay/trigger';
-export { normalizeEbayDom } from './ebay/normalize';
+export { EBAY_WATCH_BUTTON } from './ebay/trigger';
