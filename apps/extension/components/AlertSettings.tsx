@@ -24,18 +24,20 @@ export function AlertSettings({
   onDone: () => void;
 }) {
   const [reminder, setReminder] = useState(String(item.notify?.minutesBefore ?? ''));
-  const [threshold, setThreshold] = useState(toMoneyInput(item.notify?.priceThreshold));
-  const [maxBid, setMaxBid] = useState(toMoneyInput(item.maxBid));
+  const [threshold, setThreshold] = useState(
+    toMoneyInput(item.notify?.priceThreshold, item.currency),
+  );
+  const [maxBid, setMaxBid] = useState(toMoneyInput(item.maxBid, item.currency));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isBin = item.listingType === 'bin';
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const priceThreshold = parseMoneyInput(threshold);
-    const bid = parseMoneyInput(maxBid);
+    const priceThreshold = parseMoneyInput(threshold, item.currency);
+    const bid = parseMoneyInput(maxBid, item.currency);
     if (priceThreshold === undefined || bid === undefined) {
-      setError('Enter a price like 125 or 125.50');
+      setError(`Enter a price like ${toMoneyInput(12500, item.currency)}`);
       return;
     }
     setBusy(true);

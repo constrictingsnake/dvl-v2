@@ -24,6 +24,7 @@ dbs.lite = db;
 const { alertText, deliverAlerts, notificationId, urlFromNotificationId } =
   await import('../lib/alerts');
 const { parseMoneyInput, saveAlertSettings, toMoneyInput } = await import('../lib/alert-settings');
+const { formatMoney } = await import('../lib/formatMoney');
 const { fetchHistory } = await import('../lib/history');
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
@@ -135,8 +136,20 @@ it.each([
   ['abc', undefined],
   ['12 34', undefined],
 ])('parseMoneyInput(%j) -> %s', (text, cents) => {
-  expect(parseMoneyInput(text)).toBe(cents);
-  if (typeof cents === 'number') expect(parseMoneyInput(toMoneyInput(cents))).toBe(cents);
+  expect(parseMoneyInput(text, 'USD')).toBe(cents);
+  if (typeof cents === 'number') {
+    expect(parseMoneyInput(toMoneyInput(cents, 'USD'), 'USD')).toBe(cents);
+  }
+});
+
+it('handles yen, which has no cents', () => {
+  expect(formatMoney(2728, 'JPY')).toMatch(/^[^\d]*2,728$/);
+  expect(formatMoney(272800, 'USD')).toBe('$2,728.00');
+  expect(parseMoneyInput('¥2,728', 'JPY')).toBe(2728);
+  expect(parseMoneyInput('2728.50', 'JPY')).toBeUndefined();
+  expect(toMoneyInput(2728, 'JPY')).toBe('2728');
+  expect(toMoneyInput(5, 'USD')).toBe('0.05');
+  expect(alertText(alert(NOW, { price: 2728, currency: 'JPY' }), NOW).title).toContain('2,728');
 });
 
 describe('saveAlertSettings', () => {
